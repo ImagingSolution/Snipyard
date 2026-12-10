@@ -3063,7 +3063,7 @@ public partial class TerminalControl : Control, IDisposable
 
     /// <summary>
     /// The AskUserQuestion selector is up: every page of it lists a "Type something" (or "Chat about this") row and
-    /// ends with an "Esc to cancel" hint. Without it, the keys would land in the prompt.
+    /// ends with an "Esc to cancel" hint (lowercase "esc to cancel" in later CLI versions). Without it, the keys would land in the prompt.
     /// </summary>
     private bool IsAskSelectorOnScreen()
     {
@@ -3076,7 +3076,7 @@ public partial class TerminalControl : Control, IDisposable
             return true;
         return (screen.Contains("Type something", StringComparison.Ordinal)
                 || screen.Contains("Chat about this", StringComparison.Ordinal))
-            && screen.Contains("Esc to cancel", StringComparison.Ordinal);
+            && screen.Contains("Esc to cancel", StringComparison.OrdinalIgnoreCase);
     }
 
     private const int AskKeyDelayMs = 120;
@@ -4572,7 +4572,7 @@ public partial class TerminalControl : Control, IDisposable
             rows.Add(GetRowText(i).TrimEnd());
 
         foreach (var row in rows)
-            if (row.Contains("Enter to select") || row.Contains("Type something")) return null;
+            if (row.Contains("Enter to select", StringComparison.OrdinalIgnoreCase) || row.Contains("Type something")) return null;
 
         int last = -1;
         for (int i = rows.Count - 1; i >= 0 && last < 0; i--)
@@ -4612,7 +4612,7 @@ public partial class TerminalControl : Control, IDisposable
         }
         string? footer = null;
         for (int i = last + 1; i < rows.Count && footer == null; i++)
-            if (rows[i].Contains("Esc to cancel")) footer = rows[i].Trim(' ', '│', '|');
+            if (rows[i].Contains("Esc to cancel", StringComparison.OrdinalIgnoreCase)) footer = rows[i].Trim(' ', '│', '|');
 
         bool yesFirst = options[0].Number == 1 && options[0].Label.StartsWith("Yes");
         var question = context.LastOrDefault(t => t.Contains("Do you want") || t.Contains("Would you like"));
@@ -4658,7 +4658,7 @@ public partial class TerminalControl : Control, IDisposable
 
         int f = -1;
         for (int i = rows.Count - 1; i >= 0 && f < 0; i--)
-            if (rows[i].Contains("Enter to confirm")) f = i;
+            if (rows[i].Contains("Enter to confirm", StringComparison.OrdinalIgnoreCase)) f = i;
         if (f < 0) return null;
 
         int end = f - 1;
@@ -4697,7 +4697,7 @@ public partial class TerminalControl : Control, IDisposable
     // /config's "Type to filter · Enter/↓ to select · ↑ to tabs · Esc to clear"
     private static readonly System.Text.RegularExpressions.Regex PanelFooterRegex = new(
         @"Esc to (cancel|close|clear|go back|exit)",
-        System.Text.RegularExpressions.RegexOptions.Compiled);
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>
     /// Any other panel the CLI is showing, such as /mcp (Claude Code 2.x): a title, groups of
@@ -4807,9 +4807,20 @@ public partial class TerminalControl : Control, IDisposable
             if (t.Length > 0 && t.All(c => c is '─' or '━' or '▔' or '-' or '╭' or '╮' or '╌')) break;
             if (t.Length > 0) context.Insert(0, t);
         }
-        var title = context.LastOrDefault(t => !t.StartsWith('←') && !t.EndsWith('→')) ?? "";
+        // The question is everything under the tab row; it can wrap over several rows
+        int tabRow = context.FindLastIndex(IsAskTabRow);
+        var title = tabRow >= 0 && tabRow < context.Count - 1
+            ? string.Join("\n", context.Skip(tabRow + 1))
+            : context.LastOrDefault(t => !IsAskTabRow(t)) ?? "";
         return new ChoicePrompt(ChoiceKind.Ask, title, string.Join("\n", context), options, caret, null, Preview: preview);
     }
+
+    /// <summary>
+    /// The selector's tab row: "← [ ] Q1 [ ] Q2 √ Submit →", or without arrows and boxes
+    /// ("Ask Q1 Q2 Q3 Submit") in later CLI versions.
+    /// </summary>
+    private static bool IsAskTabRow(string t) =>
+        t.StartsWith('←') || t.EndsWith('→') || t.EndsWith(" Submit", StringComparison.Ordinal);
 
     /// <summary>
     /// A question whose options carry previews draws the focused option's preview in a box to
@@ -5045,7 +5056,7 @@ public partial class TerminalControl : Control, IDisposable
         if (prompt.Kind == ChoiceKind.Ask)
         {
             // The tab row tells which question of several this page is
-            var tabs = prompt.Context.Split('\n').FirstOrDefault(t => t.StartsWith('←') || t.EndsWith('→'));
+            var tabs = prompt.Context.Split('\n').FirstOrDefault(IsAskTabRow);
             if (tabs != null)
             {
                 content.Children.Insert(0, new TextBlock
