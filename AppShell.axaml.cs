@@ -4583,14 +4583,31 @@ internal partial class AppShell : UserControl, IDockOwner
             return;
         }
 
+        // The list still on show belongs to another project: clear it so Resume cannot start
+        // one of its sessions here while the scan runs.
+        if (!PathEquals(_sessionListFolder, folder))
+        {
+            CmbSessions.ItemsSource = null;
+            BtnResumeSession.IsEnabled = false;
+        }
+
         var sessions = await SessionService.GetSessionsForProjectAsync(folder);
-        CmbSessions.ItemsSource = sessions;
-        SyncSessionSelection();
 
         // Same snapshot, same strings: whatever the box lists for a running session is what its
         // tab, title bar and Windows row say.
         ApplySessionTitles(sessions, folder);
+
+        // A slower scan of the project open before (e.g. the one started at launch) must not
+        // overwrite the list of the project open now.
+        if (!PathEquals(folder, _projectFolder)) return;
+
+        _sessionListFolder = folder;
+        CmbSessions.ItemsSource = sessions;
+        SyncSessionSelection();
     }
+
+    /// <summary>The project whose sessions <see cref="CmbSessions"/> currently lists.</summary>
+    private string? _sessionListFolder;
 
     /// <summary>
     /// Point the Session box at the session the active window is running, so a resumed session
