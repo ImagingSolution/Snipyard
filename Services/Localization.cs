@@ -264,6 +264,7 @@ public static class Loc
         ["CopyCode"] = new() { ["English"] = "Copy", ["日本語"] = "コピー" },
         ["Thinking"] = new() { ["English"] = "Thinking...", ["日本語"] = "思考中..." },
         ["NoSession"] = new() { ["English"] = "No session loaded", ["日本語"] = "セッションが読み込まれていません" },
+        ["ChatPendingInputPlaceholder"] = new() { ["English"] = "{0}    (waiting in the CLI's input - Enter to send)", ["日本語"] = "{0}　　（CLI の入力欄に送信待ちです - Enter で送信）" },
         ["ChatSuggestionPlaceholder"] = new() { ["English"] = "{0}    (Tab to edit, Enter to send)", ["日本語"] = "{0}　　（Tab で編集 / Enter で送信）" },
         ["ChatInputPlaceholder"] =new() { ["English"] = "Reply to Claude…  (Enter to send, Shift+Enter for a new line)", ["日本語"] = "Claude に返信…（Enter で送信 / Shift+Enter で改行）" },
         ["ChatSend"] = new() { ["English"] = "Send (Enter)", ["日本語"] = "送信 (Enter)" },

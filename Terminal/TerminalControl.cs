@@ -1028,6 +1028,17 @@ public partial class TerminalControl : Control, IDisposable
             if (_isDocumentView && string.IsNullOrEmpty(_inputTextBox.Text) && !_attachStrip.HasItems
                 && _promptSuggestion is { } suggested)
                 _inputTextBox.Text = suggested;
+            // Or what is still waiting in the CLI's own input, such as a "[Pasted text]" pasted
+            // in the terminal view: Enter there sends it, so it does here too
+            else if (_isDocumentView && string.IsNullOrEmpty(_inputTextBox.Text) && !_attachStrip.HasItems
+                && _cliPendingInput != null)
+            {
+                _cliPendingInput = null;
+                ApplyChatPlaceholder();
+                _pty?.WriteInput("\r");
+                e.Handled = true;
+                return;
+            }
             if (_isDocumentView && SubmitChatInput())
             {
                 e.Handled = true;
@@ -4208,6 +4219,7 @@ public partial class TerminalControl : Control, IDisposable
 
     private DispatcherTimer? _suggestionTimer;
     private string? _promptSuggestion;
+    private string? _cliPendingInput;
 
     // The terminal shows the CLI's suggestion as ghost text in its prompt; the chat view hides
     // that prompt, so the box carries the suggestion as its placeholder instead.
@@ -4222,8 +4234,10 @@ public partial class TerminalControl : Control, IDisposable
                 _docViewPanel?.SetWorking(status != null, status);
                 FlushSendQueueWhenIdle();
                 var s = ReadPromptSuggestion();
-                if (s == _promptSuggestion) return;
+                var pending = s == null ? ReadPendingCliInput() : null;
+                if (s == _promptSuggestion && pending == _cliPendingInput) return;
                 _promptSuggestion = s;
+                _cliPendingInput = pending;
                 ApplyChatPlaceholder();
             };
         }
@@ -4412,6 +4426,7 @@ public partial class TerminalControl : Control, IDisposable
     {
         _suggestionTimer?.Stop();
         _promptSuggestion = null;
+        _cliPendingInput = null;
         _docViewPanel?.SetWorking(false);
     }
 
@@ -4420,7 +4435,34 @@ public partial class TerminalControl : Control, IDisposable
         if (!_isDocumentView) return;
         _inputTextBox.PlaceholderText = _promptSuggestion is { } s
             ? string.Format(Services.Loc.Get("ChatSuggestionPlaceholder"), s)
-            : Services.Loc.Get("ChatInputPlaceholder");
+            : _cliPendingInput is { } p
+                ? string.Format(Services.Loc.Get("ChatPendingInputPlaceholder"), p)
+                : Services.Loc.Get("ChatInputPlaceholder");
+    }
+
+    /// <summary>
+    /// Text typed or pasted into the CLI's own input (e.g. "[Pasted text #2 +137 lines]" from
+    /// the terminal view) and not sent yet. The chat view hides that row, so without this the
+    /// reader cannot see that Enter would send it. Only the input box between its two rules
+    /// counts: a selector's caret row also starts with "> ".
+    /// </summary>
+    private string? ReadPendingCliInput()
+    {
+        if (_permissionOverlay != null || IsAskSelectorOnScreen()) return null;
+        int bottom = _buffer.Rows - 1;
+        for (int r = bottom; r >= 1 && bottom - r < 24; r--)
+        {
+            if (FirstNonBlankCol(r) != 0) continue;
+            int marker = GetCellAt(r, 0).Character;
+            if (marker != '❯' && marker != '>') continue;
+            var above = GetRowText(_buffer.Scrollback.Count + r - 1).Trim();
+            if (above.Length < 10 || !above.All(c => c is '─' or '━')) return null;
+            // Ghost text (a suggestion or the "Try ..." hint) leaves the caret in front of it
+            if (_buffer.CursorRow == r && _buffer.CursorCol == 2) return null;
+            var text = GetRowText(_buffer.Scrollback.Count + r).Trim().TrimStart('❯', '>').Trim();
+            return text.Length == 0 ? null : text;
+        }
+        return null;
     }
 
     /// <summary>
