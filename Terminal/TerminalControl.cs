@@ -4868,6 +4868,44 @@ public partial class TerminalControl : Control, IDisposable
         return null;
     }
 
+    /// <summary>
+    /// The body of a permission prompt as the terminal draws it: for a file edit, the file name
+    /// and the diff between the "Edit file" heading and the "Do you want …?" question, rules
+    /// dropped. Null when the heading is not on screen.
+    /// </summary>
+    private string? ReadPermissionBody()
+    {
+        int totalRows = _buffer.Scrollback.Count + _buffer.Rows;
+        var rows = new List<string>();
+        for (int i = Math.Max(0, totalRows - 100); i < totalRows; i++)
+            rows.Add(GetRowText(i).TrimEnd());
+
+        int q = rows.FindLastIndex(r => r.Contains("Do you want", StringComparison.Ordinal));
+        if (q < 0) return null;
+        int h = -1;
+        for (int i = q - 1; i >= 0 && h < 0; i--)
+            if (PermissionHeadingRegex.IsMatch(rows[i])) h = i;
+        if (h < 0) return null;
+
+        var lines = rows.GetRange(h + 1, q - h - 1)
+            .Where(r =>
+            {
+                var t = r.Trim(' ', '│', '|');
+                return !(t.Length >= 10 && t.All(c => c is '─' or '━' or '╌' or '┄' or '┈' or '-' or '·' or ' '));
+            })
+            .ToList();
+        while (lines.Count > 0 && lines[0].Trim().Length == 0) lines.RemoveAt(0);
+        while (lines.Count > 0 && lines[^1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
+        if (lines.Count == 0) return null;
+
+        int indent = lines.Where(l => l.Trim().Length > 0).Min(l => l.Length - l.TrimStart().Length);
+        return string.Join("\n", lines.Select(l => l.Length >= indent ? l[indent..] : l.TrimStart()));
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex PermissionHeadingRegex = new(
+        @"^\s*[│|]?\s*(edit|write|create|read)\s+file\s*:?\s*[│|]?\s*$",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     /// <summary>Grabs the text of the permission prompt so it can be explained in plain words.</summary>
     private string ReadPermissionPromptText()
     {
@@ -5049,6 +5087,46 @@ public partial class TerminalControl : Control, IDisposable
                     TextAlignment = TextAlignment.Left,
                     Foreground = secondary,
                     Margin = new Thickness(0, 0, 0, 10),
+                });
+            }
+        }
+
+        // What is being asked: the CLI's own question, and for a file the change itself (the
+        // diff the terminal shows above it). A command is already named in the explanation.
+        if (prompt.Kind == ChoiceKind.Permission)
+        {
+            if (explanation?.Command == null && ReadPermissionBody() is { } body)
+            {
+                content.Children.Add(new Border
+                {
+                    Background = new SolidColorBrush(_isDark ? Color.FromRgb(36, 36, 38) : Color.FromRgb(244, 244, 246)),
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(8, 6),
+                    Margin = new Thickness(0, 0, 0, 8),
+                    Child = new ScrollViewer
+                    {
+                        MaxHeight = 320,
+                        HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+                        Content = new TextBlock
+                        {
+                            Text = body,
+                            FontFamily = _typeface.FontFamily,
+                            FontSize = 12,
+                            Foreground = primary,
+                        },
+                    },
+                });
+            }
+            if (!string.IsNullOrWhiteSpace(prompt.Title))
+            {
+                content.Children.Add(new TextBlock
+                {
+                    Text = prompt.Title,
+                    FontSize = 12,
+                    FontWeight = FontWeight.SemiBold,
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = primary,
+                    Margin = new Thickness(0, 0, 0, 8),
                 });
             }
         }
