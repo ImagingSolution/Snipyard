@@ -9910,12 +9910,11 @@ internal partial class AppShell : UserControl, IDockOwner
         };
 
         var recentSection = new StackPanel { Spacing = 2 };
-        recentSection.Children.Add(recentHeader);
 
         var count = 0;
         foreach (var folder in recentFolders)
         {
-            if (count >= 10) break;
+            if (count >= 30) break;
             if (!Directory.Exists(folder)) continue;
 
             var folderName = System.IO.Path.GetFileName(folder);
@@ -9999,29 +9998,33 @@ internal partial class AppShell : UserControl, IDockOwner
             }
         };
 
-        // Main content layout
-        var contentPanel = new StackPanel
+        // Only the Recent list scrolls: its star row takes what the window has left
+        var recentScroll = new ScrollViewer
         {
-            MaxWidth = 550,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(40)
-        };
-        contentPanel.Children.Add(titleText);
-        contentPanel.Children.Add(startSection);
-        contentPanel.Children.Add(recentSection);
-        contentPanel.Children.Add(showOnStartupCheck);
-
-        var scrollViewer = new ScrollViewer
-        {
-            Content = contentPanel,
+            Content = recentSection,
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
         };
 
+        // Main content layout
+        var contentPanel = new Grid
+        {
+            MaxWidth = 550,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(40),
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto")
+        };
+        Control[] rows = [titleText, startSection, recentHeader, recentScroll, showOnStartupCheck];
+        for (var i = 0; i < rows.Length; i++)
+        {
+            Grid.SetRow(rows[i], i);
+            contentPanel.Children.Add(rows[i]);
+        }
+
         _welcomeContainer = new Border
         {
-            Child = scrollViewer,
+            Child = contentPanel,
             Background = new SolidColorBrush(pageBg),
             ClipToBounds = true
         };

@@ -644,7 +644,7 @@ public static class SessionService
             return folderTimestamps
                 .Where(kv => IsUserProjectFolder(kv.Key))
                 .OrderByDescending(kv => kv.Value)
-                .Take(10)
+                .Take(30)
                 .Select(kv => kv.Key)
                 .ToList();
         });
