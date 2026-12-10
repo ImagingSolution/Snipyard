@@ -4466,6 +4466,26 @@ public partial class TerminalControl : Control, IDisposable
     }
 
     /// <summary>
+    /// Screen rows holding ghost text in the CLI's input (a suggested prompt or the "Try ..."
+    /// hint): the prompt row right under the input box's rule, with the caret parked in front
+    /// of the text, plus the rows it wraps onto. (-1, -1) when there is none.
+    /// </summary>
+    private (int From, int To) FindGhostPromptRows()
+    {
+        int r = _buffer.CursorRow;
+        if (_buffer.CursorCol != 2 || r < 1 || r >= _buffer.Rows || FirstNonBlankCol(r) != 0) return (-1, -1);
+        int marker = GetCellAt(r, 0).Character;
+        if (marker != '❯' && marker != '>') return (-1, -1);
+        var above = GetRowText(_buffer.Scrollback.Count + r - 1).Trim();
+        if (above.Length < 10 || !above.All(c => c is '─' or '━')) return (-1, -1);
+        if (GetRowText(_buffer.Scrollback.Count + r).Trim().TrimStart('❯', '>').Trim().Length == 0) return (-1, -1);
+
+        int to = r;
+        while (to + 1 < _buffer.Rows && to + 1 - r < MaxInputBlockRows && FirstNonBlankCol(to + 1) == 2) to++;
+        return (r, to);
+    }
+
+    /// <summary>
     /// The CLI's predicted next prompt: ghost text after the prompt marker with the caret still
     /// in front of it. Null when the prompt holds typed text, or when the only dim text is the first-run
     /// "Try ..." hint, which is an example rather than something to send.
@@ -6465,6 +6485,11 @@ public partial class TerminalControl : Control, IDisposable
             }
         }
 
+        // The CLI's suggested next prompt arrives through ConPTY without its dim attribute, so
+        // it would read as typed text; draw it in the chat view's placeholder colour instead
+        var (ghostFrom, ghostTo) = _scrollOffset == 0 ? FindGhostPromptRows() : (-1, -1);
+        var ghostFg = Services.MarkdownParser.ChatPalette.For(_isDark).Dim;
+
         // Draw cells
         for (int row = 0; row < _buffer.Rows; row++)
         {
@@ -6517,6 +6542,9 @@ public partial class TerminalControl : Control, IDisposable
                     // background barely changes it. A flat RGB scale dims consistently in both.
                     fg = Color.FromRgb((byte)(fg.R * 0.7), (byte)(fg.G * 0.7), (byte)(fg.B * 0.7));
                 }
+
+                if (row >= ghostFrom && row <= ghostTo && (row > ghostFrom || col >= 2))
+                    fg = ghostFg;
 
                 if (cell.Attributes.HasFlag(CellAttributes.Inverse))
                     (fg, bg) = (bg, fg);
