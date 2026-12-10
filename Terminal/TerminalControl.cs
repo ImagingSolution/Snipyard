@@ -4295,7 +4295,12 @@ public partial class TerminalControl : Control, IDisposable
 
     private bool _rewinding;
     private const string RewindMenuMarker = "Restore the code and/or conversation";
-    private const string RewindConfirmMarker = "Confirm you want to restore";
+    // The confirm page's heading: "Confirm you want to restore" up to 2.1.28x,
+    // "Restore to the point before you sent this message:" in 2.1.335
+    private static readonly string[] RewindConfirmMarkers =
+        { "Confirm you want to restore", "Restore to the point before you sent" };
+    private static bool HasRewindConfirm(string text) =>
+        RewindConfirmMarkers.Any(m => text.Contains(m, StringComparison.Ordinal));
 
     /// <summary>
     /// Drives the CLI's /rewind to the point before a prompt. Measured against Claude Code
@@ -4345,9 +4350,9 @@ public partial class TerminalControl : Control, IDisposable
             }
 
             _pty?.WriteInput("\r");
-            await WaitForScreen(s => s.Contains(RewindConfirmMarker), 3000);
+            await WaitForScreen(HasRewindConfirm, 3000);
             // The reader answers the confirm page from the choice card; wait for both pages to go
-            if (!await WaitForScreen(s => !s.Contains(RewindConfirmMarker) && !s.Contains(RewindMenuMarker), 120_000))
+            if (!await WaitForScreen(s => !HasRewindConfirm(s) && !s.Contains(RewindMenuMarker), 120_000))
                 return;
             await Task.Delay(300);
 
@@ -4557,7 +4562,8 @@ public partial class TerminalControl : Control, IDisposable
             prompt = ReadAskPrompt();
         // Panels such as /mcp list their rows without numbers, under headings and notes; the
         // card copies the panel as it stands and passes the keys through
-        if (prompt == null && _isDocumentView && _docViewPanel is { HasOpenAskCard: false } && !IsAskSelectorOnScreen())
+        // Not the /rewind list a rewind is walking: that page is driven here, not by the reader
+        if (prompt == null && _isDocumentView && !_rewinding && _docViewPanel is { HasOpenAskCard: false } && !IsAskSelectorOnScreen())
             prompt = ReadScreenPanel();
 
         // Rebuilt only when the prompt itself changes, not on every caret move. A card that was
@@ -4688,7 +4694,7 @@ public partial class TerminalControl : Control, IDisposable
         else if (yesFirst && question != null && question.Contains("Do you want"))
             kind = ChoiceKind.Permission;
         // /rewind's confirm page is a menu that shows no footer
-        else if (footer != null || context.Any(t => t.StartsWith(RewindConfirmMarker)))
+        else if (footer != null || context.Any(t => RewindConfirmMarkers.Any(m => t.StartsWith(m, StringComparison.Ordinal))))
             kind = ChoiceKind.Menu;
         else
             return null;
