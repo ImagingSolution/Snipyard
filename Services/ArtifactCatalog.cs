@@ -208,7 +208,7 @@ public static class ArtifactCatalog
     /// <summary>A rooted local path; UNC and device paths would reach out to other machines when opened.</summary>
     private static bool IsLocalFile(string? path) =>
         !string.IsNullOrWhiteSpace(path) && Path.IsPathFullyQualified(path) &&
-        !path.StartsWith(@"\\", StringComparison.Ordinal) && !path.StartsWith("//", StringComparison.Ordinal);
+        !(path.Length > 1 && (path[0] is '\\' or '/') && (path[1] is '\\' or '/'));
 
     private static string? Str(JsonElement e, string name) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
