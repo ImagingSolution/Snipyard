@@ -63,12 +63,14 @@ public static class ArtifactCatalog
         var byId = new Dictionary<string, ArtifactEntry>();
         foreach (var p in publishes.OrderBy(p => p.When))
         {
+            // Transcript text is untrusted (any MCP server can answer with a "url"): only web links get opened
+            if (!Uri.TryCreate(p.Url, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps) continue;
             if (!byId.TryGetValue(p.Id, out var entry))
                 byId[p.Id] = entry = new ArtifactEntry { Id = p.Id, Url = p.Url };
             entry.Url = p.Url;
             if (!string.IsNullOrWhiteSpace(p.Title)) entry.Title = p.Title;
             if (!string.IsNullOrWhiteSpace(p.Description)) entry.Description = p.Description;
-            if (!string.IsNullOrWhiteSpace(p.Path)) entry.LocalPath = p.Path;
+            if (IsLocalFile(p.Path)) entry.LocalPath = p.Path;
             entry.Updated = p.When;
             entry.Publishes++;
         }
@@ -202,6 +204,11 @@ public static class ArtifactCatalog
         }
         catch (JsonException) { }
     }
+
+    /// <summary>A rooted local path; UNC and device paths would reach out to other machines when opened.</summary>
+    private static bool IsLocalFile(string? path) =>
+        !string.IsNullOrWhiteSpace(path) && Path.IsPathFullyQualified(path) &&
+        !path.StartsWith(@"\\", StringComparison.Ordinal) && !path.StartsWith("//", StringComparison.Ordinal);
 
     private static string? Str(JsonElement e, string name) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
