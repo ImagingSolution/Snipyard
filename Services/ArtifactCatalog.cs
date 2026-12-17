@@ -35,6 +35,15 @@ public static class ArtifactCatalog
 
     private sealed record Publish(string Id, string Url, string? Title, string? Description, string? Path, DateTime When);
 
+    /// <summary>A publishing call seen before its result: the built-in tool's description, or the MCP publish_files page path.</summary>
+    private sealed record Call(string? Description, string? Path);
+
+    /// <summary>
+    /// From CLI 2.1.341 the built-in Artifact tool is gone and pages go out through the claude-artifacts
+    /// MCP server (mcp__claude-artifacts__publish_version etc.). Matched by suffix, as the server name is the user's.
+    /// </summary>
+    private static readonly string[] McpPublishTools = { "__publish_version\"", "__publish_files\"", "__edit_version\"" };
+
     private static readonly Dictionary<string, Scan> Cache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Newest first. Safe to call off the UI thread.</summary>
@@ -83,7 +92,7 @@ public static class ArtifactCatalog
         }
 
         var found = new List<Publish>();
-        var descriptions = new Dictionary<string, string?>();
+        var descriptions = new Dictionary<string, Call>();
         try
         {
             using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -93,9 +102,11 @@ public static class ArtifactCatalog
             {
                 // Cheap substring tests first: almost no line is about an artifact, and parsing
                 // every one of them is what would make this slow
-                if (line.Contains("\"name\":\"Artifact\"", StringComparison.Ordinal))
+                if (line.Contains("\"name\":\"Artifact\"", StringComparison.Ordinal) ||
+                    (line.Contains("\"name\":\"mcp__", StringComparison.Ordinal) && McpPublishTools.Any(t => line.Contains(t, StringComparison.Ordinal))))
                     ReadToolUse(line, descriptions);
-                else if (line.Contains("\"artifact_id\"", StringComparison.Ordinal) && line.Contains("\"toolUseResult\"", StringComparison.Ordinal))
+                else if (line.Contains("\"toolUseResult\"", StringComparison.Ordinal) &&
+                         (line.Contains("\"artifact_id\"", StringComparison.Ordinal) || line.Contains("\\\"slug\\\"", StringComparison.Ordinal)))
                     ReadResult(line, descriptions, found);
             }
         }
@@ -110,7 +121,7 @@ public static class ArtifactCatalog
     /// Remembers which Artifact calls were publishes, and their descriptions. A read of an artifact
     /// also comes back with its url, and listing it as "published here" would be wrong.
     /// </summary>
-    private static void ReadToolUse(string line, Dictionary<string, string?> descriptions)
+    private static void ReadToolUse(string line, Dictionary<string, Call> descriptions)
     {
         try
         {
@@ -121,26 +132,41 @@ public static class ArtifactCatalog
 
             foreach (var block in content.EnumerateArray())
             {
-                if (Str(block, "type") != "tool_use" || Str(block, "name") != "Artifact") continue;
+                if (Str(block, "type") != "tool_use" || Str(block, "name") is not { } name) continue;
                 if (Str(block, "id") is not { } id || !block.TryGetProperty("input", out var input)) continue;
 
-                var action = Str(input, "action");
-                if (action != null && action != "publish") continue;
-                if (input.TryGetProperty("asset", out var asset) && asset.ValueKind == JsonValueKind.True) continue;
-                descriptions[id] = Str(input, "description");
+                if (name == "Artifact")
+                {
+                    var action = Str(input, "action");
+                    if (action != null && action != "publish") continue;
+                    if (input.TryGetProperty("asset", out var asset) && asset.ValueKind == JsonValueKind.True) continue;
+                    descriptions[id] = new Call(Str(input, "description"), null);
+                }
+                else if (name.StartsWith("mcp__", StringComparison.Ordinal) && McpPublishTools.Any(t => name.EndsWith(t.Trim('"'), StringComparison.Ordinal)))
+                {
+                    descriptions[id] = new Call(null, McpIndexPath(input));
+                }
             }
         }
         catch (JsonException) { }
     }
 
-    private static void ReadResult(string line, Dictionary<string, string?> descriptions, List<Publish> found)
+    /// <summary>publish_files names the page's file on disk; the other MCP publishes send content inline.</summary>
+    private static string? McpIndexPath(JsonElement input)
+    {
+        if (!input.TryGetProperty("files", out var files) || files.ValueKind != JsonValueKind.Array) return null;
+        foreach (var f in files.EnumerateArray())
+            if (Str(f, "as") == "index.html") return Str(f, "path");
+        return null;
+    }
+
+    private static void ReadResult(string line, Dictionary<string, Call> descriptions, List<Publish> found)
     {
         try
         {
             using var doc = JsonDocument.Parse(line);
             var root = doc.RootElement;
-            if (!root.TryGetProperty("toolUseResult", out var result) || result.ValueKind != JsonValueKind.Object) return;
-            if (Str(result, "artifact_id") is not { } id || Str(result, "url") is not { } url) return;
+            if (!root.TryGetProperty("toolUseResult", out var result)) return;
 
             string? toolUseId = null;
             if (root.TryGetProperty("message", out var msg) &&
@@ -148,12 +174,31 @@ public static class ArtifactCatalog
                 foreach (var block in content.EnumerateArray())
                     toolUseId ??= Str(block, "tool_use_id");
 
-            if (toolUseId == null || !descriptions.TryGetValue(toolUseId, out var description)) return;
+            if (toolUseId == null || !descriptions.TryGetValue(toolUseId, out var call)) return;
 
             var when = DateTime.TryParse(Str(root, "timestamp"), null, System.Globalization.DateTimeStyles.RoundtripKind, out var t)
                 ? t.ToLocalTime()
                 : DateTime.MinValue;
-            found.Add(new Publish(id, url, Str(result, "title"), description, Str(result, "path"), when));
+
+            if (result.ValueKind == JsonValueKind.Object)
+            {
+                if (Str(result, "artifact_id") is not { } id || Str(result, "url") is not { } url) return;
+                found.Add(new Publish(id, url, Str(result, "title"), call.Description, Str(result, "path"), when));
+            }
+            else if (result.ValueKind == JsonValueKind.Array)
+            {
+                // The MCP server answers with text blocks: a JSON object, then advice in prose
+                foreach (var block in result.EnumerateArray())
+                {
+                    if (Str(block, "text") is not { } text || !text.StartsWith('{')) continue;
+                    var reader = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(text));
+                    using var reply = JsonDocument.ParseValue(ref reader);
+                    var r = reply.RootElement;
+                    if (Str(r, "slug") is not { } slug || Str(r, "url") is not { } url) continue;
+                    found.Add(new Publish(slug, url, Str(r, "title"), null, call.Path, when));
+                    break;
+                }
+            }
         }
         catch (JsonException) { }
     }
