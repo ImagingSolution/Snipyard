@@ -4558,8 +4558,10 @@ public partial class TerminalControl : Control, IDisposable
         // Claude Code 2.1.28x can hold the AskUserQuestion call back from the transcript until
         // it is answered, which leaves the chat view with no question card while the CLI waits.
         // The card is then read off the screen instead.
-        if (prompt == null && _isDocumentView && _docViewPanel is { HasOpenAskCard: false })
-            prompt = ReadAskPrompt();
+        // An older question the transcript still shows as open does not stand for this one.
+        if (prompt == null && _isDocumentView && _docViewPanel != null
+            && ReadAskPrompt() is { } ask && !_docViewPanel.HasOpenAskCardFor(ask.Title))
+            prompt = ask;
         // Panels such as /mcp list their rows without numbers, under headings and notes; the
         // card copies the panel as it stands and passes the keys through
         // Not the /rewind list a rewind is walking: that page is driven here, not by the reader

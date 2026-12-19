@@ -493,6 +493,22 @@ public class DocumentViewPanel : Panel
     /// </summary>
     public bool HasOpenAskCard => _shownMessages.Any(m => m.PendingAskId != null);
 
+    /// <summary>
+    /// Whether the question on screen is one the transcript already shows as an open card. An
+    /// older question left unanswered stays open in the transcript while the CLI holds the new
+    /// one back, so an open card alone does not mean the screen's question has one.
+    /// </summary>
+    public bool HasOpenAskCardFor(string screenQuestion)
+    {
+        // Letters and digits only: the screen wraps the question and draws a bar before it
+        static string Norm(string s) => new(s.Where(char.IsLetterOrDigit).ToArray());
+        var asked = Norm(screenQuestion);
+        if (asked.Length == 0) return HasOpenAskCard;
+        return _shownMessages.Any(m => m.PendingAskId != null && m.AskUser != null
+            && m.AskUser.Questions.Any(q => Norm(q.Question) is { Length: > 0 } n
+                && (n.Contains(asked) || asked.Contains(n))));
+    }
+
     /// <summary>The plan up for approval, for its card, when the transcript has not shown it yet.</summary>
     public Control? UnwrittenPlanView()
     {
