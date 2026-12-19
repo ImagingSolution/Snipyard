@@ -708,26 +708,78 @@ public class DocumentViewPanel : Panel
     private void OnPollTick(object? sender, EventArgs e)
     {
         UpdateBackgroundAgents();
+        if (_refreshRunning) return;   // the last read is still going: don't stack another behind it
         var path = _agentPath ?? _currentSessionPath;
         if (string.IsNullOrEmpty(path)) return;
         if (!System.IO.File.Exists(path)) return;
         bool pendingExpired = _pendingView != null && DateTime.UtcNow - _pendingSince > PendingPromptTimeout;
         if (FileLength(path) == _lastFileLength && !pendingExpired) return;
 
-        if (Refresh(force: false) && _autoScroll)
-            ScrollToBottom();
+        Refresh(force: false);
     }
 
-    /// <summary>Re-reads the transcript and brings the view in line; true if anything changed.</summary>
-    private bool Refresh(bool force)
+    private int _refreshGen;
+    private bool _refreshRunning;
+    private bool _refreshForce;
+
+    /// <summary>
+    /// Re-reads the transcript off the UI thread and brings the view in line when the read returns.
+    /// A long session is tens of MB and parsing it took over a second, every poll, which froze the window.
+    /// </summary>
+    private async void Refresh(bool force)
     {
         var path = _agentPath ?? _currentSessionPath;
-        if (path == null) return false;
+        if (path == null) return;
+        int gen = ++_refreshGen;
+        _refreshForce |= force;
+        bool main = _agentPath == null;
 
         // Taken before reading, so bytes that land during the read trigger another pass
         _lastFileLength = FileLength(path);
-        var messages = SessionMessageReader.ReadSession(path);
-        if (_agentPath == null)
+        _refreshRunning = true;
+        try
+        {
+            List<ConversationMessage> messages;
+            SessionMeta? meta;
+            try
+            {
+                (messages, meta) = await System.Threading.Tasks.Task.Run(() =>
+                    (SessionMessageReader.ReadSession(path), main ? SessionMessageReader.ReadSessionMeta(path) : null));
+            }
+            catch { return; }
+
+            // A newer read, or a switch to another transcript, supersedes this one
+            if (!IsCurrent(gen, path)) return;
+            bool forced = _refreshForce;
+            _refreshForce = false;
+            if (await Apply(gen, path, messages, meta, forced) && _autoScroll)
+                ScrollToBottom();
+        }
+        finally { if (gen == _refreshGen) _refreshRunning = false; }
+    }
+
+    private bool IsCurrent(int gen, string path) => gen == _refreshGen && path == (_agentPath ?? _currentSessionPath);
+
+    /// <summary>Where a message view goes: above the live card, working row, queue and stand-in bubble.</summary>
+    private int MessageInsertIndex()
+    {
+        var children = _messagesStack.Children;
+        for (int i = 0; i < children.Count; i++)
+        {
+            var c = children[i];
+            if (c == _liveCard || c == _workingView || c == _queueView || c == _pendingView) return i;
+        }
+        return children.Count;
+    }
+
+    /// <summary>
+    /// Brings the view in line with a freshly read transcript; true if anything changed. Views are
+    /// built in slices that hand the UI thread back in between, so opening a long session does not
+    /// freeze the window; a newer refresh stops this one between slices.
+    /// </summary>
+    private async System.Threading.Tasks.Task<bool> Apply(int gen, string path, List<ConversationMessage> messages, SessionMeta? meta, bool force)
+    {
+        if (meta != null)
         {
             if (_hideFromUuid != null)
             {
@@ -736,7 +788,7 @@ public class DocumentViewPanel : Panel
                 else _hideFromUuid = null;
             }
             _shownMessages = messages;
-            UpdateHeader(path, messages);
+            UpdateHeader(path, meta, messages);
         }
         _viewMessages = messages;
         UpdateExtras(messages);
@@ -760,14 +812,27 @@ public class DocumentViewPanel : Panel
             _keys.RemoveAt(k);
             _views.RemoveAt(k);
         }
+        var slice = System.Diagnostics.Stopwatch.StartNew();
         for (int k = common; k < messages.Count; k++)
         {
+            if (slice.ElapsedMilliseconds > 30)
+            {
+                SetEmptyState(_messagesStack.Children.Count == 0 ? "" : null);
+                if (_autoScroll) ScrollToBottom();
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                if (!IsCurrent(gen, path)) return changed;
+                slice.Restart();
+            }
             var key = KeyOf(messages[k]);
             var view = CreateMessageView(messages[k], key, k > 0 ? messages[k - 1] : null);
-            if (view != null) _messagesStack.Children.Add(view);
+            if (view != null) _messagesStack.Children.Insert(MessageInsertIndex(), view);
             _keys.Add(key);
             _views.Add(view);
         }
+        if (_liveCard != null) _messagesStack.Children.Remove(_liveCard);
+        _messagesStack.Children.Remove(_workingView);
+        _messagesStack.Children.Remove(_queueView);
+        if (_pendingView != null) _messagesStack.Children.Remove(_pendingView);
 
         // Keep the stand-in bubble last until the transcript holds the prompt it stands for
         if (_pendingView != null)
@@ -794,9 +859,8 @@ public class DocumentViewPanel : Panel
         return $"{(int)m.Role}|{m.IsToolUse}|{m.IsThinking}|{m.IsToolRejection}|{m.Images?.Count ?? 0}|{tools}|{answers}|{m.PendingAskId}|{m.Narration}|{m.Text}";
     }
 
-    private void UpdateHeader(string path, List<ConversationMessage> messages)
+    private void UpdateHeader(string path, SessionMeta meta, List<ConversationMessage> messages)
     {
-        var meta = SessionMessageReader.ReadSessionMeta(path);
         string? title = meta.Title;
         if (string.IsNullOrWhiteSpace(title))
         {
