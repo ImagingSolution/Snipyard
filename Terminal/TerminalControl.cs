@@ -4885,10 +4885,11 @@ public partial class TerminalControl : Control, IDisposable
 
     /// <summary>
     /// The selector's tab row: "← [ ] Q1 [ ] Q2 √ Submit →", or without arrows and boxes
-    /// ("Ask Q1 Q2 Q3 Submit") in later CLI versions.
+    /// ("Ask Q1 Q2 Q3 Submit") in later CLI versions; a lone question shows "Ask · header".
     /// </summary>
     private static bool IsAskTabRow(string t) =>
-        t.StartsWith('←') || t.EndsWith('→') || t.EndsWith(" Submit", StringComparison.Ordinal);
+        t.StartsWith('←') || t.EndsWith('→') || t.EndsWith(" Submit", StringComparison.Ordinal)
+        || t.StartsWith("Ask · ", StringComparison.Ordinal);
 
     /// <summary>
     /// A question whose options carry previews draws the focused option's preview in a box to
