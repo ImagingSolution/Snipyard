@@ -54,7 +54,8 @@ public sealed class ArtifactsView : UserControl
         DockPanel.SetDock(listTop, Dock.Top);
         listDock.Children.Add(listTop);
         listDock.Children.Add(new ScrollViewer { Content = _list, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
-        _listPane = new Border { Child = listDock, BorderThickness = new Thickness(0, 0, 0.5, 0) };
+        _listPane = new Border { Child = listDock, BorderThickness = new Thickness(0, 0, 0.5, 0), Focusable = true };
+        _listPane.KeyDown += OnListKeyDown;
 
         _source = ToolButton("", () => { _showLocal = !_showLocal; ShowSelected(); });
         _reload = ToolButton("⟳", () => _host?.Reload());
@@ -172,6 +173,7 @@ public sealed class ArtifactsView : UserControl
         {
             if (!e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
             Select(entry, reload: true);
+            _listPane.Focus();
             e.Handled = true;
         };
         // The source file usually sits in a session scratchpad that gets cleared, so whether it can
@@ -189,6 +191,18 @@ public sealed class ArtifactsView : UserControl
         row.PointerEntered += (_, _) => { if (_selected != entry) row.Background = new SolidColorBrush(ChatTheme.Hover(_isDark)); };
         row.PointerExited += (_, _) => { if (_selected != entry) row.Background = Brushes.Transparent; };
         return row;
+    }
+
+    /// <summary>Up/Down move the pick through the list once a row has been clicked.</summary>
+    private void OnListKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Up or Key.Down) || _entries.Count == 0) return;
+        var index = _selected == null ? -1 : _entries.IndexOf(_selected);
+        var next = Math.Clamp(index + (e.Key == Key.Down ? 1 : -1), 0, _entries.Count - 1);
+        e.Handled = true;
+        if (next == index) return;
+        Select(_entries[next], reload: true);
+        _list.Children[next].BringIntoView();
     }
 
     private void Select(ArtifactEntry entry, bool reload)
