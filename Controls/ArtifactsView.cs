@@ -59,7 +59,7 @@ public sealed class ArtifactsView : UserControl
         _source = ToolButton("", () => { _showLocal = !_showLocal; ShowSelected(); });
         _reload = ToolButton("⟳", () => _host?.Reload());
         ToolTip.SetTip(_reload, Loc.Get("PreviewReload"));
-        _external = ToolButton("↗", () => { if (_selected != null) OpenExternally(_selected.Url); });
+        _external = ToolButton("↗", () => { if (_selected != null) OpenExternally(_selected.Url.Length > 0 ? _selected.Url : _selected.LocalPath!); });
         ToolTip.SetTip(_external, Loc.Get("PreviewOpenExternal"));
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         buttons.Children.Add(_source);
@@ -167,7 +167,7 @@ public sealed class ArtifactsView : UserControl
             Cursor = new Cursor(StandardCursorType.Hand),
             Tag = entry,
         };
-        ToolTip.SetTip(row, entry.Url);
+        ToolTip.SetTip(row, entry.Url.Length > 0 ? entry.Url : entry.LocalPath);
         row.PointerPressed += (_, e) =>
         {
             if (!e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
@@ -209,6 +209,12 @@ public sealed class ArtifactsView : UserControl
 
         string target;
         if (_showLocal && HasLocalFile(_selected)) target = new Uri(_selected.LocalPath!).AbsoluteUri;
+        else if (_selected.Url.Length == 0)
+        {
+            // A scratchpad image has no online copy: once its file is gone there is nothing to show
+            ShowMessage(Loc.Get("ArtifactsLocalMissing"));
+            return;
+        }
         else
         {
             _showLocal = false;
@@ -248,7 +254,7 @@ public sealed class ArtifactsView : UserControl
         _pageTitle.Text = _selected?.Title ?? "";
         ToolTip.SetTip(_pageTitle, _selected == null ? null : _showLocal ? _selected.LocalPath : _selected.Url);
         var hasEntry = _selected != null;
-        _source.IsVisible = hasEntry;
+        _source.IsVisible = hasEntry && _selected!.Url.Length > 0;
         _source.IsEnabled = hasEntry && HasLocalFile(_selected!);
         _source.Content = _showLocal ? Loc.Get("ArtifactsShowOnline") : Loc.Get("ArtifactsShowLocal");
         ToolTip.SetTip(_source, hasEntry && !HasLocalFile(_selected!) ? Loc.Get("ArtifactsLocalMissing") : null);

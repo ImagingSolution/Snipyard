@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Snipyard.Services;
 
@@ -31,7 +32,19 @@ public sealed class ArtifactEntry
 /// </summary>
 public static class ArtifactCatalog
 {
-    private sealed record Scan(long Length, DateTime WriteTime, List<Publish> Publishes);
+    private sealed record Scan(long Length, DateTime WriteTime, List<Publish> Publishes, HashSet<string> Images);
+
+    private static readonly string[] ImageExtensions = { ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp" };
+
+    /// <summary>An absolute image path as it appears in a transcript line (JSON-escaped backslashes or forward slashes).</summary>
+    private static readonly Regex ImagePath = new(
+        @"(?:[A-Za-z]:(?:\\\\|/)|/(?:tmp|private|var)/)[^""'<>|*?\s]*?\.(?:png|jpe?g|gif|svg|webp)(?![A-Za-z0-9])",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>Where the CLI keeps session scratchpads (Windows %TEMP%\claude, /tmp/claude-UID elsewhere).</summary>
+    private static readonly string[] ScratchRoots = OperatingSystem.IsWindows()
+        ? new[] { Path.Combine(Path.GetTempPath(), "claude") }
+        : new[] { Path.Combine(Path.GetTempPath(), "claude"), "/tmp/claude", "/private/tmp/claude" };
 
     private sealed record Publish(string Id, string Url, string? Title, string? Description, string? Path, DateTime When);
 
@@ -51,11 +64,16 @@ public static class ArtifactCatalog
     {
         var dir = ClaudeProjectPaths.ProjectDir(projectFolder);
         var publishes = new List<Publish>();
+        var images = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             if (Directory.Exists(dir))
                 foreach (var file in Directory.EnumerateFiles(dir, "*.jsonl"))
-                    publishes.AddRange(ScanFile(file));
+                {
+                    var scan = ScanFile(file);
+                    publishes.AddRange(scan.Publishes);
+                    images.UnionWith(scan.Images);
+                }
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
@@ -78,22 +96,48 @@ public static class ArtifactCatalog
         foreach (var entry in byId.Values.Where(e => e.Title.Length == 0))
             entry.Title = entry.LocalPath != null ? Path.GetFileNameWithoutExtension(entry.LocalPath) : entry.Url;
 
-        return byId.Values.OrderByDescending(e => e.Updated).ToList();
+        // Images Claude made in its scratchpad: listed while the file is still there, dated by its write time
+        var all = byId.Values.ToList();
+        foreach (var image in images)
+        {
+            try
+            {
+                var info = new FileInfo(image);
+                if (!info.Exists) continue;
+                all.Add(new ArtifactEntry { Id = image, Url = "", Title = info.Name, LocalPath = image, Updated = info.LastWriteTime, Publishes = 1 });
+            }
+            catch { }
+        }
+
+        return all.OrderByDescending(e => e.Updated).ToList();
     }
 
-    private static List<Publish> ScanFile(string file)
+    /// <summary>A scratchpad image path from a transcript line, normalized; null for anything else.</summary>
+    private static string? ScratchImage(string raw)
+    {
+        try
+        {
+            var path = Path.GetFullPath(raw.Replace(@"\\", @"\"));
+            if (!IsLocalFile(path)) return null;
+            return ScratchRoots.Any(r => path.StartsWith(r, StringComparison.OrdinalIgnoreCase)) ? path : null;
+        }
+        catch { return null; }
+    }
+
+    private static Scan ScanFile(string file)
     {
         FileInfo info;
         try { info = new FileInfo(file); }
-        catch { return new(); }
+        catch { return new Scan(0, default, new(), new()); }
 
         lock (Cache)
         {
             if (Cache.TryGetValue(file, out var hit) && hit.Length == info.Length && hit.WriteTime == info.LastWriteTimeUtc)
-                return hit.Publishes;
+                return hit;
         }
 
         var found = new List<Publish>();
+        var images = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var descriptions = new Dictionary<string, Call>();
         try
         {
@@ -110,13 +154,18 @@ public static class ArtifactCatalog
                 else if (line.Contains("\"toolUseResult\"", StringComparison.Ordinal) &&
                          (line.Contains("\"artifact_id\"", StringComparison.Ordinal) || line.Contains("\\\"slug\\\"", StringComparison.Ordinal)))
                     ReadResult(line, descriptions, found);
+
+                if (ImageExtensions.Any(x => line.Contains(x, StringComparison.OrdinalIgnoreCase)))
+                    foreach (Match m in ImagePath.Matches(line))
+                        if (ScratchImage(m.Value) is { } image) images.Add(image);
             }
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
 
-        lock (Cache) Cache[file] = new Scan(info.Length, info.LastWriteTimeUtc, found);
-        return found;
+        var scan = new Scan(info.Length, info.LastWriteTimeUtc, found, images);
+        lock (Cache) Cache[file] = scan;
+        return scan;
     }
 
     /// <summary>
