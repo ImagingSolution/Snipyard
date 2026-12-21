@@ -334,14 +334,16 @@ public static class MarkdownParser
             // Regular paragraph
             {
                 var paraLines = new List<string>();
-                while (i < lines.Length && !string.IsNullOrWhiteSpace(lines[i])
+                // The first line is always taken: a line like "#1 ..." fails every block test above
+                // yet starts with "#", and stopping on it would loop forever without advancing i.
+                while (i < lines.Length && (paraLines.Count == 0 || !string.IsNullOrWhiteSpace(lines[i])
                     && !lines[i].TrimStart().StartsWith("#")
                     && !lines[i].TrimStart().StartsWith("```")
                     && !lines[i].TrimStart().StartsWith(">")
                     && !Regex.IsMatch(lines[i], @"^\s*[-*+]\s")
                     && !Regex.IsMatch(lines[i], @"^\s*\d+\.\s")
                     && !Regex.IsMatch(lines[i].Trim(), @"^[-*_]{3,}$")
-                    && !lines[i].TrimStart().StartsWith("|"))
+                    && !lines[i].TrimStart().StartsWith("|")))
                 {
                     paraLines.Add(lines[i]);
                     i++;
