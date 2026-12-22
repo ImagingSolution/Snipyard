@@ -70,7 +70,7 @@ public sealed class CodexSessions : CliTranscripts
                 {
                     complete = true;
                     var p = Prop(row, "payload");
-                    if (Str(row, "type") == "session_meta" && Str(p, "id") is { } id
+                    if (Str(row, "type") == "session_meta" && Str(p, "id") is { } id && id == IdOf(path)
                         && Str(p, "source") is "cli" or "vscode")
                         head = new Head(id, Str(p, "cwd") ?? "", ParseTime(Str(p, "timestamp")) ?? File.GetCreationTime(path));
                 });

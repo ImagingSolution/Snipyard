@@ -241,7 +241,8 @@ public class CliProviderService
     public string BuildResumeCommand(string sessionId, LaunchProfile? profile = null)
     {
         var p = Active;
-        if (string.IsNullOrWhiteSpace(p.ResumeArgs))
+        // The id can come from a CLI's files or a saved workspace, and a shell reads this line
+        if (string.IsNullOrWhiteSpace(p.ResumeArgs) || !CliTranscripts.IsSafeId(sessionId))
             return BuildContinueCommand(profile);
 
         var exe = QuoteExe(p.Exe, ShellHost.For(p));

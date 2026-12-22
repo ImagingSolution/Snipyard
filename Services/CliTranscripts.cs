@@ -122,9 +122,9 @@ public abstract class CliTranscripts
         return to.Messages;
     }
 
-    /// <summary>The id names files, so anything that is not a plain id is refused.</summary>
+    /// <summary>The id names files and goes onto a shell command line, so anything that is not a plain id is refused.</summary>
     internal static bool IsSafeId(string? id) =>
-        !string.IsNullOrEmpty(id) && id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
+        !string.IsNullOrEmpty(id) && id[0] != '-' && id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
 
     // ── State ──
 
