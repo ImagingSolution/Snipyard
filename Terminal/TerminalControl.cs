@@ -194,6 +194,9 @@ public partial class TerminalControl : Control, IDisposable
     /// <summary>Set alongside it: whether the CLI has a dialog up that an Enter would accept.</summary>
     public Func<bool>? IsDialogOpen { get; set; }
 
+    /// <summary>The user has sent the command that starts a new session in the same CLI.</summary>
+    public event Action? SessionCleared;
+
     public event Action<bool>? DocumentViewChanged;
 
     public string TabTitle { get; private set; } = "Console";
@@ -2974,6 +2977,7 @@ public partial class TerminalControl : Control, IDisposable
     /// </summary>
     private async void WriteAndSubmit(string text, bool withImages)
     {
+        if (text.Trim() is "/clear" or "/new") SessionCleared?.Invoke();
         // A burst is only a guess the CLI makes; one it misses sends the prompt line by line, so a
         // multi-line prompt goes as a marked paste whenever the CLI takes one
         if (_buffer.BracketedPasteMode && (text.Contains('\n') || text.Contains('\r')))
@@ -7295,7 +7299,14 @@ public partial class TerminalControl : Control, IDisposable
         _expandedTextBox.Focus();
     }
 
-    public void SendText(string text) => _pty?.WriteInput(text);
+    public void SendText(string text)
+    {
+        // Codex takes a CR that arrives with its text for a pasted newline. Claude Code does not.
+        if (ReportedStatus != null && text.Length > 1 && text[0] != '\x1b' && text[^1] == '\r')
+            WriteAndSubmit(text[..^1], false);
+        else
+            _pty?.WriteInput(text);
+    }
 
     private async Task PasteToInputBoxAsync()
     {

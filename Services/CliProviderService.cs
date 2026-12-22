@@ -89,7 +89,7 @@ public class CliProviderService
         {
             var id = RetiredIds.TryGetValue(value ?? "", out var successor) ? successor : value ?? "";
             _activeId = _providers.Any(p => p.Id == id) ? id : ClaudeId;
-            AntigravitySessions.Enabled = _activeId == AntigravitySessions.ProviderId;
+            CliTranscripts.Current = CliTranscripts.For(_activeId);
         }
     }
 
@@ -159,6 +159,9 @@ public class CliProviderService
         var exe = QuoteExe(p.Exe, shell);
         var prompt = SanitizePrompt(initialPrompt);
         var extra = AppendStatusLine(AppendModelEffortOverride(SanitizePrompt(profile?.ExtraArgs)));
+        // Naming the session ourselves is what ties the window to its transcript
+        if (CliTranscripts.Current?.NewSessionIdFlag is { } idFlag)
+            extra = $"{extra} {idFlag} {Guid.NewGuid()}".TrimStart();
 
         if (string.IsNullOrEmpty(prompt))
             return string.IsNullOrEmpty(extra) ? exe : $"{exe} {extra}";
@@ -260,7 +263,7 @@ public class CliProviderService
         if (!string.IsNullOrWhiteSpace(PreferredModel))
             sb.Append(sb.Length > 0 ? " " : "").Append("--model ").Append(PreferredModel);
         if (!string.IsNullOrWhiteSpace(PreferredEffort))
-            sb.Append(sb.Length > 0 ? " " : "").Append("--effort ").Append(PreferredEffort);
+            sb.Append(sb.Length > 0 ? " " : "").Append(CliTranscripts.Current?.EffortFlag(PreferredEffort) ?? "--effort " + PreferredEffort);
         return sb.ToString();
     }
 
@@ -269,7 +272,7 @@ public class CliProviderService
     /// or SSH session runs its CLI on another machine, where this executable's path means nothing.
     /// </summary>
     private string AppendStatusLine(string extra)
-        => Active.Id == AntigravitySessions.ProviderId ? AntigravityStatus.ApplyToArgs(extra)
+        => Active.Id == AntigravitySessions.Id ? AntigravityStatus.ApplyToArgs(extra)
             : RateLimitStatusLine && Active.Id == ClaudeId ? StatusLineRelay.ApplyToArgs(extra) : extra;
 
     /// <summary>Profile flags lead, provider args follow - the same order BuildNewCommand uses.</summary>
@@ -671,12 +674,13 @@ public class CliProviderService
                 }
             }
 
-            // Antigravity CLI shipped with every integration off; an entry from then gets the
-            // ones it has since gained.
-            if (stale.Id == AntigravitySessions.ProviderId && stale.Features is { } had && !had.SessionList)
+            // The other CLIs shipped with every integration off; an entry from then gets the
+            // ones its CLI has since gained.
+            if (CliTranscripts.For(stale.Id) != null && stale.Features is { } had && !had.SessionList)
             {
                 had.SessionList = had.ChatView = had.CompactButton = had.ModeSwitchButton = true;
-                if (string.IsNullOrEmpty(had.ExitCommand)) had.ExitCommand = "/exit\r";
+                if (string.IsNullOrEmpty(had.ExitCommand))
+                    had.ExitCommand = presets.FirstOrDefault(p => p.Id == stale.Id)?.Features.ExitCommand ?? "";
                 changed = true;
             }
 
@@ -693,6 +697,20 @@ public class CliProviderService
         }
         return result;
     }
+
+    /// <summary>
+    /// What a CLI with a <see cref="CliTranscripts"/> reader supports. PermissionOverlay stays off:
+    /// its screen patterns are Claude Code's. UsageTracker reads Claude's own transcripts and limits.
+    /// </summary>
+    private static CliFeatures TranscriptFeatures(string exitCommand = "") => new()
+    {
+        SessionList = true,
+        ChatView = true,
+        CompactButton = true,
+        ModeSwitchButton = true,
+        SupportsModelEffortOverride = true,
+        ExitCommand = exitCommand,
+    };
 
     private static List<CliProvider> BuildPresets() => new()
     {
@@ -758,7 +776,7 @@ public class CliProviderService
         },
         new CliProvider
         {
-            Id = AntigravitySessions.ProviderId,
+            Id = AntigravitySessions.Id,
             Name = "Antigravity CLI",
             Exe = "agy",
             // Successor to Gemini CLI. -i runs the prompt then stays interactive (-p would
@@ -769,17 +787,7 @@ public class CliProviderService
             OneShotArgs = "-p {prompt}",
             ConfigDir = @".gemini\antigravity-cli",
             InstallHint = "irm https://antigravity.google/cli/install.ps1 | iex",
-            // PermissionOverlay stays off: its dialogs have not been matched against the overlay's
-            // screen patterns. UsageTracker reads Claude's own transcripts and plan limits.
-            Features = new CliFeatures
-            {
-                SessionList = true,
-                ChatView = true,
-                CompactButton = true,
-                ModeSwitchButton = true,
-                SupportsModelEffortOverride = true,
-                ExitCommand = "/exit\r",
-            },
+            Features = TranscriptFeatures("/exit\r"),
         },
         new CliProvider
         {
@@ -794,7 +802,7 @@ public class CliProviderService
             OneShotArgs = "exec",
             ConfigDir = ".codex",
             InstallHint = "npm i -g @openai/codex",
-            Features = new CliFeatures(),
+            Features = TranscriptFeatures(),
         },
         new CliProvider
         {
@@ -807,7 +815,7 @@ public class CliProviderService
             OneShotArgs = "-p {prompt}",
             ConfigDir = ".copilot",
             InstallHint = "npm i -g @github/copilot",
-            Features = new CliFeatures(),
+            Features = TranscriptFeatures(),
         },
         new CliProvider
         {
@@ -824,11 +832,8 @@ public class CliProviderService
             OneShotArgs = "-p {prompt}",
             ConfigDir = ".grok",
             InstallHint = "npm i -g @xai-official/grok",
-            Features = new CliFeatures
-            {
-                // Grok's TUI quits on /quit, with /exit as an alias.
-                ExitCommand = "/exit\r",
-            },
+            // Grok's TUI quits on /quit, with /exit as an alias.
+            Features = TranscriptFeatures("/exit\r"),
         },
     };
 }

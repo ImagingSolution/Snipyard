@@ -242,7 +242,7 @@
                 <!-- Rate limit: the 7-day window -->
                 <StackPanel x:Name="StatusSevenDayPanel" Orientation="Horizontal" Spacing="5"
                             IsVisible="False" VerticalAlignment="Center">
-                    <TextBlock Text="7d"
+                    <TextBlock x:Name="StatusSevenDayLabel" Text="7d"
                                Foreground="{DynamicResource SubtleText}" FontSize="11"
                                VerticalAlignment="Center" />
                     <Panel Width="48" Height="5" VerticalAlignment="Center">

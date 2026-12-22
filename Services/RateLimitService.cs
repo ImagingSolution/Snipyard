@@ -13,6 +13,9 @@ public sealed class RateLimitWindow
 
     public DateTimeOffset? ResetsAt { get; init; }
 
+    /// <summary>How long the window runs, when it is not the one its meter is named after.</summary>
+    public TimeSpan? Length { get; init; }
+
     /// <summary>Time left until the reset, as "3d4h" / "2h30m" / "45m" / "now".</summary>
     public string ResetsIn
     {

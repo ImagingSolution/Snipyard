@@ -58,11 +58,68 @@ The CLI is started through your login shell, so a `claude` installed with npm, H
 - **Scheduled Tasks** - Open a new session in a chosen project with a prompt - once, daily or every N minutes - while the app is running. A slot missed by more than 30 minutes is skipped rather than caught up
 - **Remote Control** - A session tab's menu sends `/remote-control` to continue the session from another device
 - **Launch Profiles** - Light / Standard / Deep from the toolbar, applied on every launch path - new, `-c` continue and `-r` resume alike - so a resumed session cannot silently balloon back to an unbounded context. Light ships its own `--settings` file that trims MCP servers, tool descriptions and auto-memory out of the prompt prefix; Deep switches to `--model opus --effort high`
-- **Antigravity CLI Integration** - Session list, resume and workspace restore, Chat View, context and weekly-quota meters, mode badge, model and effort display and slash-command completion work for `agy` as they do for Claude Code. Snipyard reads agy's own transcripts and has it report its state through a session-only `--settings` status line; agy's saved settings are not touched. When agy asks for permission, Chat View steps aside for the terminal. Permission cards, rewind from Chat View, cost totals, hand-off and the MCP / extension panels are still Claude Code only
-- **Launch Model & Effort** - Pin a model and effort level when a session starts (Claude Code and Antigravity CLI, each with its own choice) instead of switching mid-conversation and throwing away the prompt cache. The choice carries across new windows, restores and launches
+- **Integration Beyond Claude Code** - Session list, resume and workspace restore, Chat View, mode badge, model and effort display and slash-command completion also work for Codex CLI, GitHub Copilot CLI, Antigravity CLI and Grok CLI. Snipyard reads each CLI's own transcripts, read-only; `agy` reports its live state through a session-only `--settings` status line, and its saved settings are not touched. When a CLI puts up a permission or folder-trust dialog, Chat View steps aside for the terminal. What each CLI supports is in the [comparison](#cli-comparison) below
+- **Launch Model & Effort** - Pin a model and effort level when a session starts (remembered separately for each CLI) instead of switching mid-conversation and throwing away the prompt cache. The choice carries across new windows, restores and launches
 - **Git Worktree Isolation** - Give a session its own `git worktree` checkout (under a Snipyard-managed folder, on `snipyard/`-prefixed branches) so several windows on one repo can work in parallel without clobbering each other
 - **Session Hand-off** - When context runs low (an absolute token threshold, so it still fires on 1M-context models), hand off to a fresh session with a brief extracted from the transcript locally. It costs no tokens, unlike `/compact`, and the brief lands in the new session's input box to be edited before anything is sent
 - **Resume Cost & Token Badge** - The session picker shows each session's last known context size as a badge, with a tooltip estimate of what resuming it will cost. Right-click for "Start fresh from brief" to hand off without reopening the old session
+
+### CLI comparison
+
+◎ confirmed with the real CLI · ○ implemented, but not or only partly confirmed with the real CLI · △ limited · － not available. Confirmed on Windows; on macOS the CLIs other than Claude Code are unconfirmed.
+
+| Sessions and Chat View | Claude Code | Codex | Copilot | Antigravity | Grok |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Start a new session | ◎ | ◎ | ◎ | ◎ | ○ |
+| Session list | ◎ | ◎ | ◎ | ○¹ | ○ |
+| Resume from the list | ◎ | ◎ | ○ | ○¹ | ○ |
+| Workspace restore | ◎ | ○ | ○ | ○¹ | ○ |
+| Chat View (text and tool calls) | ◎ | ◎ | ◎ | ○¹ | ○ |
+| Follow `/clear` | ◎ | ○ | ◎ | ○¹ | ○ |
+| Follow `/resume` typed in the CLI | ○ | － | － | ○ | － |
+| Delete from the list | ◎ | － | － | － | － |
+| Rewind / edit from Chat View | ◎ | － | － | － | － |
+
+| Status and control | Claude Code | Codex | Copilot | Antigravity | Grok |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Working / finished detection | ◎ | ◎ | ◎ | ○¹ | ○ |
+| Permission and dialog detection | ◎ | ◎ | ◎ | △² | ○ |
+| Permission and question cards | ◎ | － | － | － | － |
+| Switch to the terminal for a dialog | not needed³ | ◎ | ◎ | △² | ○ |
+| Mode switch (Shift+Tab) | ◎ | ◎ | ◎ | ◎ | ○ |
+| Mode display | ◎ | ◎ | ◎ | ◎ | －⁴ |
+| Model name | ◎ | ◎ | ◎ | ◎ | ○ |
+| Effort | ◎ | ◎ | △⁵ | ◎ | ○ |
+| Context usage | ◎ | ◎ | － | ○¹ | ○ |
+| Plan-limit meters | ◎ 5h, 7d | ◎ per plan⁶ | － | ◎ weekly | － |
+
+| Launch and input | Claude Code | Codex | Copilot | Antigravity | Grok |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Model / effort at launch | ◎ | ○ | ○ | ○ | ○ |
+| Change model mid-session | ◎ menu | ○ CLI's picker | ○ CLI's picker | ○ CLI's picker | ○ CLI's picker |
+| Change effort mid-session | ◎ | ○ in `/model` | ○ in `/model` | ○ | ○ |
+| Slash-command completion | ◎ | ○ | ○ | ○ | ○ |
+| Own commands and skills in completion | ◎ | － | － | － | － |
+| Launch profiles (Light / Standard / Deep) | ◎ | － | － | － | － |
+| Commit message drafts | ◎ | ○ | ◎ | ○ | ○ |
+
+| Totals and management | Claude Code | Codex | Copilot | Antigravity | Grok |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Cost and usage dashboard | ◎ | － | － | － | － |
+| Session hand-off | ◎ | － | － | － | － |
+| Subagent monitor | ◎ | － | － | － | － |
+| MCP, skill, hook and memory panels | ◎ | － | － | － | － |
+| Chat View for WSL sessions | ○ | － | － | － | － |
+| Git, diffs, checkpoints, snippets | ◎ | ◎ | ◎ | ◎ | ◎ |
+
+1. Checked against real transcripts and a stand-in CLI, not yet in a live conversation.
+2. The folder-trust question is confirmed with the real CLI, tool permissions with a stand-in. A question asked by the agent may go unnoticed: if Chat View seems stuck, switch to the terminal.
+3. Dialogs are answered from a card in Chat View.
+4. Always shows the manual mode.
+5. Shown only when Copilot records an effort level.
+6. Whatever windows the plan has; confirmed with a 30-day one.
+
+Grok CLI has not been tried in a real conversation at all: its support is written from the CLI's own documentation.
 
 ### Terminal
 
@@ -250,6 +307,12 @@ Snipyard/
 │   ├── WorkspaceService.cs         # Named workspace save/restore
 │   ├── CliProvider.cs              # CLI provider / launch-profile data model
 │   ├── CliProviderService.cs       # Provider registry, command building, argument quoting
+│   ├── CliTranscripts.cs           # Shared base for reading other CLIs' transcripts and state
+│   ├── CodexSessions.cs            # Codex CLI transcripts
+│   ├── CopilotSessions.cs          # GitHub Copilot CLI transcripts
+│   ├── AntigravitySessions.cs      # Antigravity CLI transcripts
+│   ├── AntigravityStatus.cs        # Antigravity CLI state via its status line
+│   ├── GrokSessions.cs             # Grok CLI transcripts
 │   ├── CliOneShotRunner.cs         # One throwaway answer from the CLI, with no session state
 │   ├── ShellHost.cs                # Which shell (cmd.exe / PowerShell / login shell) a session launches inside
 │   ├── ProcessRunner.cs            # Shared process-launch plumbing
@@ -426,11 +489,68 @@ CLI はログインシェル経由で起動するため、npm・Homebrew・ネ�
 - **スケジュールタスク** - 指定したプロジェクトで新規セッションを開いてプロンプトを送信。1回・毎日・N分ごとを選べ、アプリの起動中に実行する。30分以上過ぎた実行枠は後から追いかけずスキップ
 - **リモート操作** - セッションタブのメニューから `/remote-control` を送り、別の端末からセッションを続けられる
 - **起動プロファイル** - ツールバーで Light / Standard / Deep を選択。新規・`-c` 継続・`-r` 再開のすべての起動経路に適用されるため、再開時にコンテキスト上限が外れて膨らむことがない。Light は独自の `--settings` ファイルで MCP サーバー・ツール説明・自動メモリをプロンプト冒頭から削減、Deep は `--model opus --effort high` に切替
-- **Antigravity CLI 連携** - セッション一覧・再開・ワークスペース復元、チャットビュー、コンテキストと週間クォータのメーター、モードバッジ、モデルと effort の表示、スラッシュコマンド補完が `agy` でも Claude Code と同様に使える。agy 自身の会話ログを読み、状態はセッション限定の `--settings` で設定したステータスラインから受け取るため、agy の保存済み設定は変更しない。agy が許可を求めている間は、チャットビューからターミナル表示へ自動で切り替わる。許可カード・チャットビューからの巻き戻し・コスト集計・引き継ぎ・MCP / 拡張パネルは、現時点では Claude Code のみ対応
-- **起動時のモデルと effort** - 会話の途中で切り替えてプロンプトキャッシュを捨てる代わりに、セッション開始時にモデルと effort を固定できる（Claude Code と Antigravity CLI。選択は CLI ごとに保存）。選択は新規ウィンドウ・復元・起動をまたいで引き継がれる
+- **Claude Code 以外の CLI 連携** - セッション一覧・再開・ワークスペース復元、チャットビュー、モードバッジ、モデルと effort の表示、スラッシュコマンド補完が Codex CLI / GitHub Copilot CLI / Antigravity CLI / Grok CLI でも使える。各 CLI 自身の会話ログを読み取り専用で利用し、`agy` の状態はセッション限定の `--settings` で設定したステータスラインから受け取る（保存済み設定は変更しない）。許可やフォルダ信頼の確認画面が出ている間は、チャットビューからターミナル表示へ自動で切り替わる。CLI ごとの対応状況は[対応比較表](#cli-対応比較表)を参照
+- **起動時のモデルと effort** - 会話の途中で切り替えてプロンプトキャッシュを捨てる代わりに、セッション開始時にモデルと effort を固定できる（選択は CLI ごとに保存）。選択は新規ウィンドウ・復元・起動をまたいで引き継がれる
 - **Git Worktree 分離** - セッションごとに専用の `git worktree` チェックアウト（Snipyard 管理フォルダ配下、`snipyard/` 接頭辞のブランチ）を持たせ、同一リポジトリの複数ウィンドウが互いのファイルを壊さず並行作業可能に
 - **セッション引き継ぎ** - コンテキストが少なくなったら（割合ではなく絶対トークン数が閾値なので 1M コンテキストのモデルでも発火する）、記録からローカルで抽出したブリーフを持って新規セッションへ引き継ぐ。`/compact` と違いトークン費用はかからず、ブリーフは新規セッションの入力欄に置かれるので送信前に編集できる
 - **再開コスト＆トークンバッジ** - セッション選択画面に直近のコンテキストサイズをバッジ表示し、ツールチップで再開コストを見積もり。右クリックの「ブリーフから新規開始」で、元のセッションを開かずに引き継げる
+
+### CLI 対応比較表
+
+◎ 本物の CLI で確認済み ・ ○ 実装済み（本物では未確認、または一部のみ確認） ・ △ 制限あり ・ － 非対応。確認は Windows で実施。macOS では Claude Code 以外は未確認
+
+| セッションとチャットビュー | Claude Code | Codex | Copilot | Antigravity | Grok |
+|---|:-:|:-:|:-:|:-:|:-:|
+| 新規セッションの起動 | ◎ | ◎ | ◎ | ◎ | ○ |
+| セッション一覧 | ◎ | ◎ | ◎ | ○¹ | ○ |
+| 一覧から再開 | ◎ | ◎ | ○ | ○¹ | ○ |
+| ワークスペース復元 | ◎ | ○ | ○ | ○¹ | ○ |
+| チャットビュー（本文・ツール実行） | ◎ | ◎ | ◎ | ○¹ | ○ |
+| `/clear` 後の追従 | ◎ | ○ | ◎ | ○¹ | ○ |
+| CLI 内の `/resume` への追従 | ○ | － | － | ○ | － |
+| 一覧からの削除 | ◎ | － | － | － | － |
+| チャットビューからの巻き戻し・編集 | ◎ | － | － | － | － |
+
+| 状態表示と操作 | Claude Code | Codex | Copilot | Antigravity | Grok |
+|---|:-:|:-:|:-:|:-:|:-:|
+| 作業中・完了の検知 | ◎ | ◎ | ◎ | ○¹ | ○ |
+| 承認待ち・確認画面の検知 | ◎ | ◎ | ◎ | △² | ○ |
+| 承認・質問カード | ◎ | － | － | － | － |
+| 確認画面でターミナルへ自動切替 | 不要³ | ◎ | ◎ | △² | ○ |
+| モード切替（Shift+Tab） | ◎ | ◎ | ◎ | ◎ | ○ |
+| モード表示 | ◎ | ◎ | ◎ | ◎ | －⁴ |
+| モデル名の表示 | ◎ | ◎ | ◎ | ◎ | ○ |
+| effort の表示 | ◎ | ◎ | △⁵ | ◎ | ○ |
+| コンテキスト使用率 | ◎ | ◎ | － | ○¹ | ○ |
+| プラン枠メーター | ◎ 5時間・7日 | ◎ プランによる⁶ | － | ◎ 週間 | － |
+
+| 起動設定と入力 | Claude Code | Codex | Copilot | Antigravity | Grok |
+|---|:-:|:-:|:-:|:-:|:-:|
+| 起動時のモデル / effort 指定 | ◎ | ○ | ○ | ○ | ○ |
+| 会話中のモデル変更 | ◎ 一覧から | ○ CLI の選択画面 | ○ CLI の選択画面 | ○ CLI の選択画面 | ○ CLI の選択画面 |
+| 会話中の effort 変更 | ◎ | ○ `/model` 内 | ○ `/model` 内 | ○ | ○ |
+| スラッシュコマンド補完 | ◎ | ○ | ○ | ○ | ○ |
+| 自作コマンド・スキルの補完 | ◎ | － | － | － | － |
+| 起動プロファイル（Light / Standard / Deep） | ◎ | － | － | － | － |
+| コミットメッセージの下書き | ◎ | ○ | ◎ | ○ | ○ |
+
+| 集計と管理 | Claude Code | Codex | Copilot | Antigravity | Grok |
+|---|:-:|:-:|:-:|:-:|:-:|
+| コスト集計・使用量ダッシュボード | ◎ | － | － | － | － |
+| 新セッションへの引き継ぎ | ◎ | － | － | － | － |
+| サブエージェントの監視 | ◎ | － | － | － | － |
+| MCP・スキル・フック・メモリの管理画面 | ◎ | － | － | － | － |
+| WSL 上のセッションのチャットビュー | ○ | － | － | － | － |
+| git 操作・差分・チェックポイント・スニペット | ◎ | ◎ | ◎ | ◎ | ◎ |
+
+1. 実際の会話ログと代役の CLI で確認。本物での会話は未確認
+2. フォルダの信頼確認は本物で、ツールの承認は代役の CLI で確認。エージェントからの質問は検知できない可能性があるため、チャットビューの反応がないときはターミナル表示に切り替える
+3. チャットビューのカードで回答できる
+4. 常に「手動」と表示される
+5. Copilot が effort を記録した場合だけ表示される
+6. プランにある枠を表示。30日枠で確認
+
+Grok CLI は実際の会話では一切確認しておらず、CLI 付属の資料に基づく実装。
 
 ### ターミナル
 
@@ -618,6 +738,12 @@ Snipyard/
 │   ├── WorkspaceService.cs         # 名前付きワークスペースの保存・復元
 │   ├── CliProvider.cs              # CLI プロバイダー／起動プロファイルのデータモデル
 │   ├── CliProviderService.cs       # プロバイダー登録、コマンド構築、引数クォート
+│   ├── CliTranscripts.cs           # 他 CLI の会話ログ・状態読み取りの共通基盤
+│   ├── CodexSessions.cs            # Codex CLI の会話ログ
+│   ├── CopilotSessions.cs          # GitHub Copilot CLI の会話ログ
+│   ├── AntigravitySessions.cs      # Antigravity CLI の会話ログ
+│   ├── AntigravityStatus.cs        # ステータスライン経由の Antigravity CLI の状態
+│   ├── GrokSessions.cs             # Grok CLI の会話ログ
 │   ├── CliOneShotRunner.cs         # セッション状態を持たない CLI 単発実行
 │   ├── ShellHost.cs                # セッションを起動するシェル（cmd.exe / PowerShell / ログインシェル）の決定
 │   ├── ProcessRunner.cs            # プロセス起動の共通処理

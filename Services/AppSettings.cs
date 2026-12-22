@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Snipyard.Services;
 
@@ -98,9 +99,13 @@ public class AppSettings
     public string? PreferredModel { get; set; }
     public string? PreferredEffort { get; set; }
 
-    /// <summary>The same two for Antigravity CLI, whose models share no names with Claude's.</summary>
-    public string? AntigravityModel { get; set; }
-    public string? AntigravityEffort { get; set; }
+    /// <summary>The same two for the other CLIs, by provider id: their models share no names with Claude's.</summary>
+    public Dictionary<string, string> CliModels { get; set; } = new();
+    public Dictionary<string, string> CliEfforts { get; set; } = new();
+
+    /// <summary>Where 1.0.490 kept Antigravity's pair. Moved into the dictionaries on load.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? AntigravityModel { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? AntigravityEffort { get; set; }
 
     /// <summary>
     /// Effort the window in front was last at, so the next launch of the app starts there
@@ -186,6 +191,9 @@ public class AppSettings
                         loaded.TerminalShellDefaulted = true;
                         loaded.Save();
                     }
+                    if (loaded.AntigravityModel is { } agyModel) loaded.CliModels.TryAdd(AntigravitySessions.Id, agyModel);
+                    if (loaded.AntigravityEffort is { } agyEffort) loaded.CliEfforts.TryAdd(AntigravitySessions.Id, agyEffort);
+                    loaded.AntigravityModel = loaded.AntigravityEffort = null;
                     return loaded;
                 }
             }

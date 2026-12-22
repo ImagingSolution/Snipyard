@@ -96,6 +96,96 @@ public static class SlashCommandCatalog
         new("/exit", "Exit Antigravity CLI.", "Antigravity CLI を終了します。"),
     };
 
+    // From the command table in codex 0.144.5
+    private static readonly List<SlashCommand> CodexBuiltins = new()
+    {
+        new("/new", "Start a new chat.", "新しい会話を開始します。"),
+        new("/clear", "Clear the terminal and start a new chat.", "画面をクリアして新しい会話を開始します。"),
+        new("/compact", "Summarize the conversation to free up context space.", "会話を要約し、コンテキストの空き容量を増やします。"),
+        new("/model", "Choose the model and reasoning effort.", "モデルと推論のエフォートを選択します。"),
+        new("/plan", "Switch to Plan mode.", "プランモードに切り替えます。"),
+        new("/permissions", "Choose what Codex is allowed to do.", "Codex に許可する操作を選択します。"),
+        new("/review", "Review the current changes and find issues.", "現在の変更をレビューし、問題点を探します。"),
+        new("/diff", "Show the git diff, including untracked files.", "未追跡ファイルを含む git の差分を表示します。"),
+        new("/resume", "Resume a saved chat.", "保存された会話を再開します。"),
+        new("/fork", "Fork the current chat.", "現在の会話を分岐します。"),
+        new("/rename", "Rename the current chat.", "現在の会話の名前を変更します。"),
+        new("/status", "Show the session configuration and token usage.", "セッションの設定とトークン使用量を表示します。"),
+        new("/usage", "Show account usage.", "アカウントの使用量を表示します。"),
+        new("/goal", "Set or view the goal of a long-running task.", "長時間タスクの目標を設定・表示します。"),
+        new("/side", "Start a side conversation.", "本筋とは別の会話を始めます。"),
+        new("/init", "Create an AGENTS.md file with instructions for Codex.", "Codex 向けの AGENTS.md を作成します。"),
+        new("/mention", "Mention a file.", "ファイルを参照します。"),
+        new("/skills", "Use skills.", "スキルを使用します。"),
+        new("/mcp", "List the configured MCP tools.", "設定済みの MCP ツールを一覧します。"),
+        new("/plugins", "Browse plugins.", "プラグインを一覧します。"),
+        new("/hooks", "View and manage hooks.", "フックを表示・管理します。"),
+        new("/ps", "List background terminals.", "バックグラウンドのターミナルを一覧します。"),
+        new("/copy", "Copy the last response as Markdown.", "直前の応答を Markdown でコピーします。"),
+        new("/logout", "Log out of Codex.", "Codex からログアウトします。"),
+        new("/quit", "Exit Codex.", "Codex を終了します。"),
+    };
+
+    // From "copilot help commands" (1.0.83)
+    private static readonly List<SlashCommand> CopilotBuiltins = new()
+    {
+        new("/help", "Show help for interactive commands.", "コマンドのヘルプを表示します。"),
+        new("/new", "Start a new conversation.", "新しい会話を開始します。"),
+        new("/clear", "Abandon this session and start fresh.", "このセッションを破棄して新しく始めます。"),
+        new("/compact", "Summarize the conversation to free up context space.", "会話を要約し、コンテキストの空き容量を増やします。"),
+        new("/model", "Select the model.", "使用するモデルを選択します。"),
+        new("/plan", "Create an implementation plan before coding.", "実装の前に計画を作成します。"),
+        new("/autopilot", "Toggle autopilot mode.", "オートパイロットモードを切り替えます。"),
+        new("/permissions", "Switch between permission modes.", "許可モードを切り替えます。"),
+        new("/resume", "Switch to a different session.", "別のセッションに切り替えます。"),
+        new("/rename", "Rename the session.", "セッションの名前を変更します。"),
+        new("/fork", "Fork the session into a new one.", "セッションを新しいセッションへ分岐します。"),
+        new("/rewind", "Rewind the last turn and revert its file changes.", "直前のターンを巻き戻し、ファイルの変更を元に戻します。"),
+        new("/context", "Show what is taking up the context window.", "コンテキストウィンドウの使用内訳を表示します。"),
+        new("/usage", "Show session usage.", "セッションの使用状況を表示します。"),
+        new("/session", "View and manage sessions.", "セッションを表示・管理します。"),
+        new("/review", "Review the changes with an agent.", "エージェントで変更をレビューします。"),
+        new("/security-review", "Look for vulnerabilities in the changes.", "変更に脆弱性がないか分析します。"),
+        new("/diff", "Review the changes in the current directory.", "現在のフォルダの変更を確認します。"),
+        new("/pr", "Work on the pull request of this branch.", "このブランチの Pull Request を操作します。"),
+        new("/delegate", "Hand the session to GitHub to create a pull request.", "セッションを GitHub に渡して Pull Request を作成します。"),
+        new("/research", "Run a deep research investigation.", "詳しい調査を実行します。"),
+        new("/ask", "Ask a side question outside the conversation.", "会話の履歴に残さずに質問します。", NeedsArgument: true),
+        new("/tasks", "View and manage subagents and shell commands.", "サブエージェントとシェルコマンドを管理します。"),
+        new("/agent", "Browse and select agents.", "エージェントを選択します。"),
+        new("/skills", "Manage skills.", "スキルを管理します。"),
+        new("/mcp", "Manage MCP servers.", "MCP サーバーを管理します。"),
+        new("/plugin", "Manage plugins.", "プラグインを管理します。"),
+        new("/add-dir", "Allow access to another directory.", "別のディレクトリへのアクセスを許可します。", NeedsArgument: true),
+        new("/init", "Set up Copilot instructions for this repository.", "このリポジトリ用の Copilot の指示を作成します。"),
+        new("/share", "Share the session as a file, gist or link.", "セッションをファイルやリンクで共有します。"),
+        new("/copy", "Copy the last response.", "直前の応答をコピーします。"),
+        new("/settings", "Open the settings.", "設定を開きます。"),
+        new("/login", "Log in to Copilot.", "Copilot にログインします。"),
+        new("/logout", "Log out.", "ログアウトします。"),
+        new("/exit", "Exit the CLI.", "CLI を終了します。"),
+    };
+
+    // From the guide bundled with grok 1.0.30
+    private static readonly List<SlashCommand> GrokBuiltins = new()
+    {
+        new("/new", "Start a new session.", "新しいセッションを開始します。"),
+        new("/clear", "Start a new session.", "新しいセッションを開始します。"),
+        new("/compact", "Compact the conversation history.", "会話の履歴を圧縮します。"),
+        new("/model", "Switch models.", "モデルを切り替えます。"),
+        new("/effort", "Set the reasoning effort (low/medium/high/xhigh).", "推論のエフォート（low/medium/high/xhigh）を設定します。"),
+        new("/plan", "Switch to plan mode.", "プランモードに切り替えます。"),
+        new("/always-approve", "Skip all permission prompts.", "許可の確認をすべて省略します。"),
+        new("/resume", "Resume a previous session.", "過去のセッションを再開します。"),
+        new("/rewind", "Rewind the conversation to an earlier turn.", "会話を以前のターンまで巻き戻します。"),
+        new("/fork", "Branch the session.", "セッションを分岐します。"),
+        new("/rename", "Rename the session.", "セッションの名前を変更します。", NeedsArgument: true),
+        new("/session-info", "Show the model, context usage and other details.", "モデルやコンテキスト使用量などの詳細を表示します。"),
+        new("/skills", "List skills.", "スキルを一覧します。"),
+        new("/plugins", "Manage plugins, hooks and MCP servers.", "プラグイン・フック・MCP サーバーを管理します。"),
+        new("/quit", "End the session and quit.", "セッションを終了します。"),
+    };
+
     // Other CLIs' slash-command sets are not documented as reliably as Claude Code's, so only
     // the handful of commands that are safe to assume across providers are listed here.
     private static readonly List<SlashCommand> MinimalBuiltins = new()
@@ -109,8 +199,14 @@ public static class SlashCommandCatalog
     public static IReadOnlyList<SlashCommand> ForProvider(string providerId)
     {
         var builtins = providerId == CliProviderService.ClaudeId ? ClaudeBuiltins
-            : providerId == AntigravitySessions.ProviderId ? AntigravityBuiltins
-            : MinimalBuiltins;
+            : providerId switch
+            {
+                AntigravitySessions.Id => AntigravityBuiltins,
+                "codex" => CodexBuiltins,
+                "copilot" => CopilotBuiltins,
+                CliProviderService.GrokId => GrokBuiltins,
+                _ => MinimalBuiltins,
+            };
 
         var overrides = LoadOverrides();
         if (!overrides.TryGetValue(providerId, out var providerOverrides) || providerOverrides.Count == 0)

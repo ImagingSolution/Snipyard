@@ -9,46 +9,6 @@ using System.Text.RegularExpressions;
 
 namespace Snipyard.Services;
 
-/// <summary>What one Antigravity CLI window last reported about itself.</summary>
-public sealed class AntigravitySnapshot
-{
-    public string? ConversationId { get; init; }
-    public string? ModelName { get; init; }
-    public string? Effort { get; init; }
-    public int? ContextUsedPercent { get; init; }
-    public RateLimitWindow? Weekly { get; init; }
-    public string? State { get; init; }
-    public string? CycleMode { get; init; }
-
-    /// <summary>A tool permission dialog is up and only the terminal can answer it.</summary>
-    public bool ConfirmationPending { get; init; }
-
-    /// <summary>
-    /// The CLI is waiting on something only its own screen shows: a tool permission, the
-    /// folder-trust question it asks while initializing, or sign-in.
-    /// </summary>
-    public bool NeedsTerminal => ConfirmationPending || State is "initializing" or "authenticating";
-
-    public bool IsWorking => !ConfirmationPending && State is "working" or "tool_use";
-
-    public AiMode Mode => CycleMode switch
-    {
-        null or "" => AiMode.Normal,
-        "accept-edits" or "auto" => AiMode.AcceptEdits,
-        "plan" => AiMode.Plan,
-        _ => AiMode.Unknown,
-    };
-
-    /// <summary>The mode in the wording Claude Code prints, which is what picks the badge's colour.</summary>
-    public string ModeText => CycleMode switch
-    {
-        "accept-edits" => "accept edits",
-        "auto" => "auto mode",
-        "plan" => "plan mode",
-        _ => "",
-    };
-}
-
 /// <summary>
 /// Learns what an Antigravity CLI window is doing from the JSON agy pipes to a custom status line
 /// command, so nothing has to be scraped off the screen. Every launch gets a token and a session
@@ -141,7 +101,7 @@ public static class AntigravityStatus
     {
         try
         {
-            var path = Path.Combine(AntigravitySessions.Root, "settings.json");
+            var path = Path.Combine(AntigravitySessions.DataFolder, "settings.json");
             if (!File.Exists(path)) return null;
             if ((JsonNode.Parse(File.ReadAllText(path), documentOptions: LenientJson) as JsonObject)?["statusLine"]
                 is not JsonObject own) return null;
@@ -210,10 +170,10 @@ public static class AntigravityStatus
 
     // ── Reading back ──
 
-    private static readonly Dictionary<string, (DateTime Written, AntigravitySnapshot Snapshot)> Cache = new();
+    private static readonly Dictionary<string, (DateTime Written, CliSnapshot Snapshot)> Cache = new();
 
     /// <summary>The last snapshot a window reported, or null before the first. UI thread only.</summary>
-    public static AntigravitySnapshot? Read(string? token)
+    public static CliSnapshot? Read(string? token)
     {
         if (token == null) return null;
         Cache.TryGetValue(token, out var seen);
@@ -232,20 +192,22 @@ public static class AntigravityStatus
         catch { return seen.Snapshot; }
     }
 
-    internal static AntigravitySnapshot Parse(JsonElement root)
+    internal static CliSnapshot Parse(JsonElement root)
     {
-        var model = Prop(root, "model");
-        double? used = Number(Prop(root, "context_window"), "used_percentage");
-        return new AntigravitySnapshot
+        var model = CliTranscripts.Prop(root, "model");
+        double? used = CliTranscripts.Num(CliTranscripts.Prop(root, "context_window"), "used_percentage");
+        return new CliSnapshot
         {
-            ConversationId = Text(root, "conversation_id") is { Length: > 0 } id ? id : null,
-            ModelName = Text(model, "display_name") ?? Text(model, "id"),
-            Effort = Text(model, "effort"),
+            ConversationId = CliTranscripts.Str(root, "conversation_id") is { Length: > 0 } id ? id : null,
+            ModelName = CliTranscripts.Str(model, "display_name") ?? CliTranscripts.Str(model, "id"),
+            Effort = CliTranscripts.Str(model, "effort"),
             ContextUsedPercent = used is { } pct ? (int)Math.Clamp(Math.Round(pct), 0, 100) : null,
-            Weekly = ReadWeekly(Prop(root, "quota")),
-            State = Text(root, "agent_state"),
-            CycleMode = Text(root, "cycle_mode"),
-            ConfirmationPending = Prop(root, "tool_confirmation_pending").ValueKind == JsonValueKind.True,
+            LongTerm = ReadWeekly(CliTranscripts.Prop(root, "quota")),
+            Busy = CliTranscripts.Str(root, "agent_state") is "working" or "tool_use",
+            CycleMode = CliTranscripts.Str(root, "cycle_mode"),
+            // The folder-trust question comes up while initializing
+            NeedsTerminal = CliTranscripts.Prop(root, "tool_confirmation_pending").ValueKind == JsonValueKind.True
+                || CliTranscripts.Str(root, "agent_state") is "initializing" or "authenticating",
         };
     }
 
@@ -255,47 +217,15 @@ public static class AntigravityStatus
         if (quota.ValueKind != JsonValueKind.Object) return null;
         return quota.EnumerateObject()
             .Where(b => b.Name.Contains("weekly", StringComparison.OrdinalIgnoreCase)
-                        && Prop(b.Value, "disabled").ValueKind != JsonValueKind.True)
-            .Select(b => (Left: Number(b.Value, "remaining_fraction"), Bucket: b.Value))
+                        && CliTranscripts.Prop(b.Value, "disabled").ValueKind != JsonValueKind.True)
+            .Select(b => (Left: CliTranscripts.Num(b.Value, "remaining_fraction"), Bucket: b.Value))
             .Where(b => b.Left != null)
             .OrderBy(b => b.Left)
             .Select(b => new RateLimitWindow
             {
                 UtilizationPercent = (int)Math.Clamp(Math.Round((1 - b.Left!.Value) * 100), 0, 100),
-                ResetsAt = DateTimeOffset.TryParse(Text(b.Bucket, "reset_time"), out var at) ? at : null,
+                ResetsAt = DateTimeOffset.TryParse(CliTranscripts.Str(b.Bucket, "reset_time"), out var at) ? at : null,
             })
             .FirstOrDefault();
     }
-
-    private static JsonElement Prop(JsonElement e, string name) =>
-        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) ? v : default;
-
-    private static string? Text(JsonElement e, string name) =>
-        Prop(e, name) is { ValueKind: JsonValueKind.String } v ? v.GetString() : null;
-
-    private static double? Number(JsonElement e, string name) =>
-        Prop(e, name) is { ValueKind: JsonValueKind.Number } v ? v.GetDouble() : null;
-
-    // ── Models ──
-
-    /// <summary>What "agy models" offers as (id, name). Empty until <see cref="LoadModels"/> has run.</summary>
-    public static IReadOnlyList<(string Id, string Name)> Models { get; private set; } =
-        Array.Empty<(string, string)>();
-
-    /// <summary>Asks the CLI for its model list; costs no quota. Blocking, so call it off the UI thread.</summary>
-    public static bool LoadModels(string exe)
-    {
-        var result = ProcessRunner.Run(exe, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            "", 30_000, null, "models");
-        var models = ParseModels(result.StdOut);
-        if (models.Count == 0) return false;
-        Models = models;
-        return true;
-    }
-
-    /// <summary>One "id{tab}name" per line, under a progress line that has no tab.</summary>
-    internal static List<(string Id, string Name)> ParseModels(string output) =>
-        output.Split('\n').Select(l => l.Trim().Split('\t', 2))
-            .Where(p => p.Length == 2 && Regex.IsMatch(p[0], @"\A[A-Za-z0-9][A-Za-z0-9._:/-]*\z"))
-            .Select(p => (p[0], p[1].Trim())).ToList();
 }

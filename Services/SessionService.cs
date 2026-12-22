@@ -42,7 +42,7 @@ public static class SessionService
     /// </summary>
     public static Task<List<SessionInfo>> GetSessionsForProjectAsync(string projectFolder)
     {
-        if (AntigravitySessions.Enabled) return Task.Run(() => AntigravitySessions.List(projectFolder));
+        if (CliTranscripts.Current is { } other) return Task.Run(() => other.List(projectFolder));
 
         return Task.Run(() =>
         {
@@ -103,7 +103,7 @@ public static class SessionService
     /// </summary>
     public static Task<SessionInfo?> GetSessionAsync(string projectFolder, string sessionId)
     {
-        if (AntigravitySessions.Enabled) return Task.Run(() => AntigravitySessions.Get(sessionId));
+        if (CliTranscripts.Current is { } other) return Task.Run(() => other.Get(sessionId));
 
         return Task.Run<SessionInfo?>(() =>
         {
@@ -503,7 +503,6 @@ public static class SessionService
     public static string? FindSessionIdCreatedAfter(string projectFolder, DateTime after,
                                                     ICollection<string>? taken = null)
     {
-        if (AntigravitySessions.Enabled) return AntigravitySessions.FindCreatedAfter(projectFolder, after, taken);
 
         try
         {
@@ -584,9 +583,9 @@ public static class SessionService
         return Task.Run(() =>
         {
             var folderTimestamps = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
-            if (AntigravitySessions.Enabled)
+            if (CliTranscripts.Current is { } other)
             {
-                foreach (var (folder, at) in AntigravitySessions.RecentFolders())
+                foreach (var (folder, at) in other.RecentFolders())
                     if (Directory.Exists(folder) && (!folderTimestamps.TryGetValue(folder, out var known) || known < at))
                         folderTimestamps[folder] = at;
             }

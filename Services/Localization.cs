@@ -531,6 +531,7 @@ public static class Loc
 
         // ── Rate limits (the 5-hour and 7-day windows the plan is metered on) ──
         ["RateLimit5hTooltip"] = new() { ["English"] = "5-hour window: {0}% used, resets in {1}", ["日本語"] = "5時間枠: {0}% 使用・{1} 後にリセット" },
+        ["RateLimitDaysTooltip"] = new() { ["English"] = "{2}-day window: {0}% used, resets in {1}", ["日本語"] = "{2}日枠: {0}% 使用・{1} 後にリセット" },
         ["RateLimit7dTooltip"] = new() { ["English"] = "7-day window: {0}% used, resets in {1}", ["日本語"] = "7日枠: {0}% 使用・{1} 後にリセット" },
         ["RateLimitUnknownReset"] = new() { ["English"] = "unknown", ["日本語"] = "不明" },
 

@@ -61,9 +61,9 @@ public static class SessionMessageReader
     {
         var messages = new List<ConversationMessage>();
         if (!File.Exists(jsonlPath)) return messages;
-        if (AntigravitySessions.Owns(jsonlPath))
+        if (CliTranscripts.OwnerOf(jsonlPath) is { } other)
         {
-            try { return ConsolidateMessages(AntigravitySessions.ReadMessages(jsonlPath)); }
+            try { return ConsolidateMessages(other.ReadMessages(jsonlPath)); }
             catch (IOException) { return messages; }
         }
         var pendingAsks = new HashSet<string>();
@@ -401,7 +401,7 @@ public static class SessionMessageReader
     public static string? FindSessionFile(string projectFolder, string sessionId)
     {
         if (string.IsNullOrEmpty(projectFolder) || string.IsNullOrEmpty(sessionId)) return null;
-        if (AntigravitySessions.Enabled) return AntigravitySessions.FindTranscript(sessionId);
+        if (CliTranscripts.Current is { } other) return other.FindTranscript(sessionId);
 
         try
         {
@@ -675,7 +675,7 @@ public static class SessionMessageReader
     /// </summary>
     public static SessionMeta ReadSessionMeta(string jsonlPath)
     {
-        if (AntigravitySessions.Owns(jsonlPath)) return AntigravitySessions.ReadMeta(jsonlPath);
+        if (CliTranscripts.OwnerOf(jsonlPath) is { } other) return other.ReadMeta(jsonlPath);
         string? customTitle = null, aiTitle = null, summary = null, cwd = null;
         try
         {
