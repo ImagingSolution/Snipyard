@@ -164,6 +164,18 @@ public sealed class SessionCostMonitor
         // figure until the user happens to send another message.
         if (type == "system") return ReadCompactBoundary(root) || changed;
 
+        // Antigravity CLI puts the usage on the row itself. No cost: Claude's price table does not apply.
+        if (type == "PLANNER_RESPONSE")
+        {
+            long context = ReadLong(root, "input_tokens") + ReadLong(root, "cache_read_tokens");
+            if (context == 0) return changed;
+            _state.Turns++;
+            _state.ContextTokens = context;
+            if (root.TryGetProperty("model", out var agyModel) && agyModel.ValueKind == JsonValueKind.String)
+                _state.Model = agyModel.GetString() ?? "";
+            return true;
+        }
+
         if (type != "assistant") return changed;
         if (!root.TryGetProperty("message", out var msgProp) || msgProp.ValueKind != JsonValueKind.Object) return changed;
         if (!msgProp.TryGetProperty("usage", out var usageProp) || usageProp.ValueKind != JsonValueKind.Object) return changed;
@@ -285,6 +297,7 @@ public sealed class SessionCostMonitor
     public static long ContextWindowTokens(string? modelId)
     {
         if (string.IsNullOrWhiteSpace(modelId)) return DefaultContextWindowTokens;
+        if (modelId.StartsWith("gemini-", StringComparison.OrdinalIgnoreCase)) return 1_048_576;
         foreach (var line in MillionTokenModels)
         {
             if (modelId.Contains(line, StringComparison.OrdinalIgnoreCase)) return 1_000_000;

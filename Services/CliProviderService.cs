@@ -89,6 +89,7 @@ public class CliProviderService
         {
             var id = RetiredIds.TryGetValue(value ?? "", out var successor) ? successor : value ?? "";
             _activeId = _providers.Any(p => p.Id == id) ? id : ClaudeId;
+            AntigravitySessions.Enabled = _activeId == AntigravitySessions.ProviderId;
         }
     }
 
@@ -264,11 +265,12 @@ public class CliProviderService
     }
 
     /// <summary>
-    /// Adds the status line relay for a local Claude launch. Not applied to BuildNewArgv: a WSL
+    /// Adds the status line relay for a local Claude or Antigravity launch. Not applied to BuildNewArgv: a WSL
     /// or SSH session runs its CLI on another machine, where this executable's path means nothing.
     /// </summary>
     private string AppendStatusLine(string extra)
-        => RateLimitStatusLine && Active.Id == ClaudeId ? StatusLineRelay.ApplyToArgs(extra) : extra;
+        => Active.Id == AntigravitySessions.ProviderId ? AntigravityStatus.ApplyToArgs(extra)
+            : RateLimitStatusLine && Active.Id == ClaudeId ? StatusLineRelay.ApplyToArgs(extra) : extra;
 
     /// <summary>Profile flags lead, provider args follow - the same order BuildNewCommand uses.</summary>
     private static string JoinCommand(string exe, string extra, string args)
@@ -669,6 +671,15 @@ public class CliProviderService
                 }
             }
 
+            // Antigravity CLI shipped with every integration off; an entry from then gets the
+            // ones it has since gained.
+            if (stale.Id == AntigravitySessions.ProviderId && stale.Features is { } had && !had.SessionList)
+            {
+                had.SessionList = had.ChatView = had.CompactButton = had.ModeSwitchButton = true;
+                if (string.IsNullOrEmpty(had.ExitCommand)) had.ExitCommand = "/exit\r";
+                changed = true;
+            }
+
             result.Add(stale);
         }
 
@@ -747,7 +758,7 @@ public class CliProviderService
         },
         new CliProvider
         {
-            Id = "antigravity",
+            Id = AntigravitySessions.ProviderId,
             Name = "Antigravity CLI",
             Exe = "agy",
             // Successor to Gemini CLI. -i runs the prompt then stays interactive (-p would
@@ -758,7 +769,17 @@ public class CliProviderService
             OneShotArgs = "-p {prompt}",
             ConfigDir = @".gemini\antigravity-cli",
             InstallHint = "irm https://antigravity.google/cli/install.ps1 | iex",
-            Features = new CliFeatures(),
+            // PermissionOverlay stays off: its dialogs have not been matched against the overlay's
+            // screen patterns. UsageTracker reads Claude's own transcripts and plan limits.
+            Features = new CliFeatures
+            {
+                SessionList = true,
+                ChatView = true,
+                CompactButton = true,
+                ModeSwitchButton = true,
+                SupportsModelEffortOverride = true,
+                ExitCommand = "/exit\r",
+            },
         },
         new CliProvider
         {

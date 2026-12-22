@@ -98,6 +98,10 @@ public class AppSettings
     public string? PreferredModel { get; set; }
     public string? PreferredEffort { get; set; }
 
+    /// <summary>The same two for Antigravity CLI, whose models share no names with Claude's.</summary>
+    public string? AntigravityModel { get; set; }
+    public string? AntigravityEffort { get; set; }
+
     /// <summary>
     /// Effort the window in front was last at, so the next launch of the app starts there
     /// instead of wherever the CLI's own default happens to sit.

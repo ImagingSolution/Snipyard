@@ -61,6 +61,41 @@ public static class SlashCommandCatalog
         new("/privacy-settings", "Manage what data Claude Code saves and sends.", "Claude Code が保存・送信するデータを管理します。"),
     };
 
+    // From https://antigravity.google/docs/cli/reference (agy 1.6.2)
+    private static readonly List<SlashCommand> AntigravityBuiltins = new()
+    {
+        new("/help", "Show available commands and shortcuts.", "利用可能なコマンドとショートカットを表示します。"),
+        new("/clear", "Clear the conversation and start a fresh context.", "会話をクリアして新しいコンテキストを開始します。"),
+        new("/compact", "Summarize the conversation so far to free up context space.", "これまでの会話を要約し、コンテキストの空き容量を増やします。"),
+        new("/model", "Choose the model.", "使用するモデルを選択します。"),
+        new("/effort", "Set the reasoning effort level.", "推論のエフォートレベルを設定します。"),
+        new("/plan", "Explore the code and draft an implementation plan to review.", "コードを調査し、レビュー用の実装計画を作成します。"),
+        new("/resume", "Resume a previous conversation.", "過去の会話を再開します。"),
+        new("/rewind", "Roll the conversation and its file changes back to an earlier message.", "会話とファイルの変更を以前のメッセージまで巻き戻します。"),
+        new("/fork", "Branch the conversation into a new session.", "会話を新しいセッションへ分岐します。"),
+        new("/rename", "Rename the conversation.", "会話の名前を変更します。", NeedsArgument: true),
+        new("/context", "Show what is taking up the context window.", "コンテキストウィンドウの使用内訳を表示します。"),
+        new("/usage", "Show the remaining model quota.", "モデルの残りクォータを表示します。"),
+        new("/diff", "View changes in the interactive diff viewer.", "変更内容を差分ビューアーで表示します。"),
+        new("/artifact", "Open the artifact review panel.", "成果物のレビューパネルを開きます。"),
+        new("/btw", "Ask a side question without interrupting the conversation.", "会話を中断せずに別の質問をします。", NeedsArgument: true),
+        new("/goal", "Work autonomously until the goal is verified complete.", "目標の達成を確認するまで自律的に作業します。", NeedsArgument: true),
+        new("/grill-me", "Have the agent interview you before it starts work.", "作業を始める前にエージェントから質問を受けます。"),
+        new("/agents", "Switch agents and watch background subagents.", "エージェントの切り替えとサブエージェントの確認を行います。"),
+        new("/tasks", "Watch background tasks.", "バックグラウンドタスクを確認します。"),
+        new("/mcp", "Manage MCP servers.", "MCP サーバーを管理します。"),
+        new("/skills", "Browse the loaded skills.", "読み込まれているスキルを一覧します。"),
+        new("/plugin", "Manage plugins.", "プラグインを管理します。"),
+        new("/hooks", "Browse the active hooks.", "有効なフックを一覧します。"),
+        new("/permissions", "Manage tool permissions.", "ツールの許可設定を管理します。"),
+        new("/config", "Open the settings editor.", "設定エディターを開きます。"),
+        new("/add-dir", "Add a directory to the workspace.", "ワークスペースにディレクトリを追加します。", NeedsArgument: true),
+        new("/copy", "Copy the last response.", "直前の応答をコピーします。"),
+        new("/changelog", "Show the release notes.", "リリースノートを表示します。"),
+        new("/logout", "Sign out of the current account.", "現在のアカウントからサインアウトします。"),
+        new("/exit", "Exit Antigravity CLI.", "Antigravity CLI を終了します。"),
+    };
+
     // Other CLIs' slash-command sets are not documented as reliably as Claude Code's, so only
     // the handful of commands that are safe to assume across providers are listed here.
     private static readonly List<SlashCommand> MinimalBuiltins = new()
@@ -73,7 +108,9 @@ public static class SlashCommandCatalog
     /// <summary>Built-in commands for the given provider id, plus any user overrides.</summary>
     public static IReadOnlyList<SlashCommand> ForProvider(string providerId)
     {
-        var builtins = providerId == CliProviderService.ClaudeId ? ClaudeBuiltins : MinimalBuiltins;
+        var builtins = providerId == CliProviderService.ClaudeId ? ClaudeBuiltins
+            : providerId == AntigravitySessions.ProviderId ? AntigravityBuiltins
+            : MinimalBuiltins;
 
         var overrides = LoadOverrides();
         if (!overrides.TryGetValue(providerId, out var providerOverrides) || providerOverrides.Count == 0)

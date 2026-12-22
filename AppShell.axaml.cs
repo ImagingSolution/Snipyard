@@ -282,6 +282,15 @@ internal partial class AppShell : UserControl, IDockOwner
         public SessionCostMonitor Cost { get; } = new();
 
         /// <summary>
+        /// Names this window's reports in <see cref="AntigravityStatus"/>; null for any other CLI
+        /// and for an Antigravity launch that went without the relay.
+        /// </summary>
+        public string? StatusToken { get; init; }
+
+        /// <summary>Chat View was put aside for a dialog only the terminal can answer.</summary>
+        public bool ChatViewPaused { get; set; }
+
+        /// <summary>
         /// Reasoning effort this window is running at: seeded from the launch arguments or the
         /// user's settings, moved by the status bar dropdown, and corrected from the transcript,
         /// whose assistant lines carry the effort each reply ran at (CLIs before that never say,
@@ -433,8 +442,6 @@ internal partial class AppShell : UserControl, IDockOwner
         _cli = new CliProviderService
         {
             ActiveId = _settings.CliProviderId,
-            PreferredModel = _settings.PreferredModel,
-            PreferredEffort = _settings.PreferredEffort,
             RateLimitStatusLine = _settings.RateLimitStatusLine,
         };
         // A retired CLI (e.g. gemini -> antigravity) is remapped on assignment; persist it
@@ -877,8 +884,13 @@ internal partial class AppShell : UserControl, IDockOwner
         }
         _suppressProfileChange = false;
 
-        // Model/effort override is Claude-only; pinning it at launch and never touching it
-        // mid-session is what keeps the prompt cache from being invalidated (see [[claucraft-token-reduction-features]]).
+        // Pinning model/effort at launch and never touching it mid-session is what keeps the
+        // prompt cache from being invalidated (see [[claucraft-token-reduction-features]]).
+        _cli.PreferredModel = AntigravitySessions.Enabled ? _settings.AntigravityModel : _settings.PreferredModel;
+        _cli.PreferredEffort = AntigravitySessions.Enabled ? _settings.AntigravityEffort : _settings.PreferredEffort;
+        BuildModelFlyout();
+        BuildEffortFlyout();
+        if (AntigravitySessions.Enabled) LoadAntigravityModels();
         ModelEffortOverrideRow.IsVisible = features.SupportsModelEffortOverride;
         if (features.SupportsModelEffortOverride)
         {
@@ -886,9 +898,9 @@ internal partial class AppShell : UserControl, IDockOwner
             CmbPreferredModel.ItemsSource = ModelOverrideChoices.Select(c => c.Label).ToList();
             CmbPreferredEffort.ItemsSource = EffortOverrideChoices.Select(c => c.Label).ToList();
             CmbPreferredModel.SelectedIndex = Math.Max(0,
-                ModelOverrideChoices.ToList().FindIndex(c => c.Alias == _settings.PreferredModel));
+                ModelOverrideChoices.ToList().FindIndex(c => c.Alias == _cli.PreferredModel));
             CmbPreferredEffort.SelectedIndex = Math.Max(0,
-                EffortOverrideChoices.ToList().FindIndex(c => c.Alias == _settings.PreferredEffort));
+                EffortOverrideChoices.ToList().FindIndex(c => c.Alias == _cli.PreferredEffort));
             _suppressModelEffortOverrideChange = false;
         }
 
@@ -931,6 +943,7 @@ internal partial class AppShell : UserControl, IDockOwner
         terminal.EnablePermissionOverlay = features.PermissionOverlay;
         terminal.ExitCommand = features.ExitCommand;
         terminal.EnableChartRendering = _settings.EnableChartRendering && features.DiagramViewer;
+        terminal.AssistantName = _cli.ActiveId == CliProviderService.ClaudeId ? "Claude" : _cli.Active.Name;
     }
 
     /// <summary>
@@ -4759,6 +4772,8 @@ internal partial class AppShell : UserControl, IDockOwner
             Cursor = new Cursor(StandardCursorType.Hand),
             VerticalAlignment = VerticalAlignment.Center,
         };
+        // agy keeps a conversation in several places and has its own "agy conversations clean"
+        remove.IsVisible = !AntigravitySessions.Enabled;
         ToolTip.SetTip(remove, Loc.Get("DeleteSession"));
         remove.Click += async (_, args) =>
         {
@@ -4833,7 +4848,8 @@ internal partial class AppShell : UserControl, IDockOwner
             flyout.Hide();
             _ = StartHandoffFromSessionAsync(session);
         };
-        row.ContextMenu = new ContextMenu { Items = { fresh } };
+        // The brief is extracted from Claude Code's transcript format
+        if (!AntigravitySessions.Enabled) row.ContextMenu = new ContextMenu { Items = { fresh } };
 
         return row;
     }
@@ -4892,7 +4908,8 @@ internal partial class AppShell : UserControl, IDockOwner
         {
             // A session runs in one place at a time. Resuming one already held elsewhere would
             // start a CLI that exits on the spot, leaving the new window at "[Process exited]".
-            if (RunningSessionService.IsLive(session.Id, _projectFolder))
+            if (RunningSessionService.IsLive(session.Id, _projectFolder)
+                || AntigravitySessions.Enabled && _children.Any(c => c.SessionId == session.Id && c.Terminal.IsProcessRunning))
             {
                 ShowMessageDialog(Loc.Get("SessionBusyTitle"),
                     Loc.Get(RunningSessionService.IsHeldByAgent(session.Id, _projectFolder)
@@ -5164,6 +5181,14 @@ internal partial class AppShell : UserControl, IDockOwner
         catch { return; }
 
         _insight = TerminalInsight.Analyze(screen);
+        if (AntigravityStatus.Read(_children[_activeChildIndex].StatusToken) is { } reported)
+            _insight = new TerminalSnapshot
+            {
+                Mode = reported.Mode,
+                ModeText = reported.ModeText,
+                IsWorking = reported.IsWorking,
+                ActivityText = AntigravityActivityText(reported) ?? "",
+            };
 
         // A new window learns its session id a poll or two after launch, and /clear moves it to
         // a new one; either way Chat View follows the window's own transcript.
@@ -5192,6 +5217,40 @@ internal partial class AppShell : UserControl, IDockOwner
 
         RefreshSessionReadout(_insight);
         UpdateAdviceBanner(_insight);
+    }
+
+    /// <summary>What an Antigravity window is busy with, or null when it is waiting for a prompt.</summary>
+    private static string? AntigravityActivityText(AntigravitySnapshot reported) =>
+        reported.ConfirmationPending ? Loc.Get("ActivityAwaitingApproval")
+        : reported.IsWorking ? Loc.Get("ActivityThinking", "Thinking…")
+        : null;
+
+    /// <summary>Whether a window's own CLI is mid-turn, by its report or else by its spinner.</summary>
+    private static bool IsCliWorking(MdiChildInfo child) =>
+        AntigravityStatus.Read(child.StatusToken) is { } reported
+            ? reported.IsWorking && child.Terminal.IsProcessRunning
+            : TerminalInsight.IsWorking(child.Terminal.GetScreenText(0));
+
+    /// <summary>
+    /// Brings a window in line with what its Antigravity CLI reports: the conversation it is on,
+    /// which /clear and /resume move, and the terminal in place of Chat View while a dialog is
+    /// up - Chat View cannot show one, so the session would look hung, and the Enter of a prompt
+    /// sent from there would accept it unseen (the folder-trust question defaults to yes).
+    /// </summary>
+    private void FollowAntigravityReport(MdiChildInfo child)
+    {
+        if (AntigravityStatus.Read(child.StatusToken) is not { } reported) return;
+
+        if (AntigravitySessions.IsSafeId(reported.ConversationId)) child.SessionId = reported.ConversationId;
+        if (reported.Effort != null) child.Effort = reported.Effort;
+
+        bool pending = reported.NeedsTerminal && child.Terminal.IsProcessRunning;
+        if (pending == child.ChatViewPaused || pending && !child.Terminal.IsDocumentView) return;
+        child.ChatViewPaused = pending;
+        if (pending != child.Terminal.IsDocumentView) return;   // the user has already switched
+        child.Terminal.ToggleDocumentView();
+        if (ReferenceEquals(_activeChild, child))
+            SetActivityButtonActive(BtnActivityDocView, child.Terminal.IsDocumentView);
     }
 
     /// <summary>
@@ -5232,9 +5291,10 @@ internal partial class AppShell : UserControl, IDockOwner
             var terminal = child.Terminal;
             try
             {
+                FollowAntigravityReport(child);
                 bool working = i == _activeChildIndex
                     ? _activeBusy
-                    : IsChildBusy(child, TerminalInsight.IsWorking(terminal.GetScreenText(0)));
+                    : IsChildBusy(child, IsCliWorking(child));
                 terminal.IsGenerating = working;
                 PaintChildDots(child);
                 NoteChildTurnEnd(child, working);
@@ -5603,9 +5663,15 @@ internal partial class AppShell : UserControl, IDockOwner
         // A session reads empty until its first reply lands. Nothing has been sent by then, so
         // nothing has been billed for a prefix - the window really is untouched, and the figure
         // the first reply brings back is the first one anybody, this app or the CLI, can know.
-        int used = session.HasData && session.ContextTokens > 0
-            ? SessionCostMonitor.ContextUsedPercent(session.ContextTokens, session.Model)
-            : 0;
+        var reported = AntigravityStatus.Read(_children[_activeChildIndex].StatusToken);
+        int used = reported?.ContextUsedPercent
+            ?? (session.HasData && session.ContextTokens > 0
+                ? SessionCostMonitor.ContextUsedPercent(session.ContextTokens, session.Model)
+                : 0);
+        // Claude's limits come from RateLimitService; agy's arrive with the same report as the rest
+        if (reported != null)
+            ApplyRateLimitWindow(reported.Weekly, StatusSevenDayPanel, StatusSevenDayText,
+                StatusSevenDayFill, StatusSevenDayPace, TimeSpan.FromDays(7), "RateLimit7dTooltip");
         StatusContextLabel.Text = Loc.Get("ContextLabel");
         StatusContextText.Text = used + "%";
         StatusContextFill.Width = 48 * (used / 100.0);
@@ -5637,7 +5703,8 @@ internal partial class AppShell : UserControl, IDockOwner
             actionLabel = snap.Error.ActionLabel;
             actionCommand = snap.Error.ActionCommand;
         }
-        else if (_settings.EnableLiveStatus && _cli.Features.CompactButton)
+        // Priced and timed on Claude's cache, so there is nothing to advise another CLI on
+        else if (_settings.EnableLiveStatus && _cli.Features.CompactButton && !AntigravitySessions.Enabled)
         {
             var cost = ActiveCost.Current;
 
@@ -7699,7 +7766,7 @@ internal partial class AppShell : UserControl, IDockOwner
     /// </summary>
     private bool PassesCacheExpiryGate(MdiChildInfo child, string text, Action send)
     {
-        if (!_settings.EnableCacheExpiryGuard || string.IsNullOrWhiteSpace(text)) return true;
+        if (!_settings.EnableCacheExpiryGuard || AntigravitySessions.Enabled || string.IsNullOrWhiteSpace(text)) return true;
         if (child.LastTurnEndUtc is not DateTime lastTurnEnd
             || DateTime.UtcNow - lastTurnEnd < TimeSpan.FromMinutes(CacheExpiredMinutes)
             || child.ColdSendConfirmedFor == lastTurnEnd) return true;
@@ -7902,7 +7969,7 @@ internal partial class AppShell : UserControl, IDockOwner
     private void ClearSessionReadout()
     {
         ApplyContextMeter();
-        ShowModelName(_pendingModelLabel ?? StartingModelName());
+        ShowModelName(_pendingModelLabel ?? ReportedModelName() ?? StartingModelName());
         ApplyEffortReadout();
     }
 
@@ -7928,6 +7995,8 @@ internal partial class AppShell : UserControl, IDockOwner
                 model = _pendingModelLabel;
         }
 
+        model = ReportedModelName() ?? model;
+
         // A transcript names no model until its first reply lands, so until then the window
         // still speaks for the one it was started on.
         if (model.Length == 0) model = StartingModelName();
@@ -7947,6 +8016,12 @@ internal partial class AppShell : UserControl, IDockOwner
 
         ApplyEffortReadout();
     }
+
+    /// <summary>The model an Antigravity window says it is on, or null.</summary>
+    private string? ReportedModelName() =>
+        _activeChildIndex >= 0 && _activeChildIndex < _children.Count
+            ? AntigravityStatus.Read(_children[_activeChildIndex].StatusToken)?.ModelName
+            : null;
 
     /// <summary>Puts a model name on the bar, or takes the whole control away when there is
     /// none to give.</summary>
@@ -7981,8 +8056,9 @@ internal partial class AppShell : UserControl, IDockOwner
         int index = CmbPreferredModel.SelectedIndex;
         if (index < 0 || index >= ModelOverrideChoices.Length) return;
 
-        _settings.PreferredModel = ModelOverrideChoices[index].Alias;
-        _cli.PreferredModel = _settings.PreferredModel;
+        _cli.PreferredModel = ModelOverrideChoices[index].Alias;
+        if (AntigravitySessions.Enabled) _settings.AntigravityModel = _cli.PreferredModel;
+        else _settings.PreferredModel = _cli.PreferredModel;
         _settings.Save();
     }
 
@@ -7992,8 +8068,9 @@ internal partial class AppShell : UserControl, IDockOwner
         int index = CmbPreferredEffort.SelectedIndex;
         if (index < 0 || index >= EffortOverrideChoices.Length) return;
 
-        _settings.PreferredEffort = EffortOverrideChoices[index].Alias;
-        _cli.PreferredEffort = _settings.PreferredEffort;
+        _cli.PreferredEffort = EffortOverrideChoices[index].Alias;
+        if (AntigravitySessions.Enabled) _settings.AntigravityEffort = _cli.PreferredEffort;
+        else _settings.PreferredEffort = _cli.PreferredEffort;
         _settings.Save();
     }
 
@@ -8013,6 +8090,21 @@ internal partial class AppShell : UserControl, IDockOwner
         _suppressModelEffortOverrideChange = false;
     }
 
+    /// <summary>Fills the launch-time model box once "agy models" has answered.</summary>
+    private async void LoadAntigravityModels()
+    {
+        if (AntigravityStatus.Models.Count > 0 || _cli.Active.ResolvedPath is not { } exe) return;
+        try { if (!await Task.Run(() => AntigravityStatus.LoadModels(exe))) return; }
+        catch { return; }
+        if (!AntigravitySessions.Enabled) return;
+
+        _suppressModelEffortOverrideChange = true;
+        CmbPreferredModel.ItemsSource = ModelOverrideChoices.Select(c => c.Label).ToList();
+        CmbPreferredModel.SelectedIndex = Math.Max(0,
+            ModelOverrideChoices.ToList().FindIndex(c => c.Alias == _cli.PreferredModel));
+        _suppressModelEffortOverrideChange = false;
+    }
+
     /// <summary>
     /// Fills the model dropdown. Rebuilt whenever <see cref="ModelCatalog"/> learns of a newer
     /// version, so each entry carries the name of the model its alias resolves to today.
@@ -8021,7 +8113,9 @@ internal partial class AppShell : UserControl, IDockOwner
     {
         var flyout = new MenuFlyout { Placement = PlacementMode.Top };
 
-        foreach (var (alias, modelId) in ModelCatalog.Switchable)
+        // agy documents no "/model {id}" that only switches, so there the CLI's picker is the way
+        foreach (var (alias, modelId) in AntigravitySessions.Enabled
+                     ? Enumerable.Empty<(string, string)>() : ModelCatalog.Switchable.Select(m => (m.Alias, m.ModelId)))
         {
             var label = SessionCostMonitor.ModelDisplayName(modelId);
             var item = new MenuItem { Header = label };
@@ -8031,7 +8125,7 @@ internal partial class AppShell : UserControl, IDockOwner
             flyout.Items.Add(item);
         }
 
-        flyout.Items.Add(new Separator());
+        if (flyout.Items.Count > 0) flyout.Items.Add(new Separator());
 
         // Anything the list above does not cover - a preview model, a pinned version - is still
         // reachable: a bare /model opens the CLI's own picker.
@@ -8076,7 +8170,7 @@ internal partial class AppShell : UserControl, IDockOwner
     private async Task SwitchModelOrEffortAsync(MdiChildInfo child, Action sendSwitch)
     {
         var cost = child.Cost.Current;
-        if (!cost.HasData || cost.ContextTokens < ModelEffortSwitchCompactThresholdTokens)
+        if (AntigravitySessions.Enabled || !cost.HasData || cost.ContextTokens < ModelEffortSwitchCompactThresholdTokens)
         {
             sendSwitch();
             return;
@@ -8091,7 +8185,7 @@ internal partial class AppShell : UserControl, IDockOwner
         {
             await Task.Delay(700);
             if (child.IsClosing) break;
-            bool busy = IsChildBusy(child, TerminalInsight.IsWorking(child.Terminal.GetScreenText(0)));
+            bool busy = IsChildBusy(child, IsCliWorking(child));
             if (busy) sawBusy = true;
             else if (sawBusy) break;
         }
@@ -8120,7 +8214,9 @@ internal partial class AppShell : UserControl, IDockOwner
     /// </summary>
     private static (string? Alias, string Label)[] ModelOverrideChoices =>
         new (string? Alias, string Label)[] { (null, Loc.Get("EffortAuto")) }
-            .Concat(ModelCatalog.Switchable.Select(m => ((string?)m.Alias, SessionCostMonitor.ModelDisplayName(m.ModelId))))
+            .Concat(AntigravitySessions.Enabled
+                ? AntigravityStatus.Models.Select(m => ((string?)m.Id, m.Name))
+                : ModelCatalog.Switchable.Select(m => ((string?)m.Alias, SessionCostMonitor.ModelDisplayName(m.ModelId))))
             .ToArray();
 
     private static readonly (string? Alias, string Label)[] EffortOverrideChoices =
@@ -8144,11 +8240,14 @@ internal partial class AppShell : UserControl, IDockOwner
             flyout.Items.Add(item);
         }
 
-        flyout.Items.Add(new Separator());
+        if (!AntigravitySessions.Enabled)   // agy's /effort has no "auto"
+        {
+            flyout.Items.Add(new Separator());
 
-        var auto = new MenuItem { Header = Loc.Get("EffortAuto") };
-        auto.Click += (_, _) => SwitchEffort("auto");
-        flyout.Items.Add(auto);
+            var auto = new MenuItem { Header = Loc.Get("EffortAuto") };
+            auto.Click += (_, _) => SwitchEffort("auto");
+            flyout.Items.Add(auto);
+        }
 
         StatusEffortName.Flyout = flyout;
     }
@@ -8184,7 +8283,8 @@ internal partial class AppShell : UserControl, IDockOwner
 
         ToolTip.SetTip(StatusEffortName, Loc.Get("EffortTooltip"));
 
-        if (!string.Equals(_settings.LastEffort, effort, StringComparison.OrdinalIgnoreCase))
+        if (!AntigravitySessions.Enabled
+            && !string.Equals(_settings.LastEffort, effort, StringComparison.OrdinalIgnoreCase))
         {
             _settings.LastEffort = effort;
             _settings.Save();
@@ -8229,6 +8329,7 @@ internal partial class AppShell : UserControl, IDockOwner
     {
         var pinned = Regex.Match(command, "--effort[= ]+([A-Za-z]+)");
         if (pinned.Success) return pinned.Groups[1].Value.ToLowerInvariant();
+        if (AntigravitySessions.Enabled) return null;   // the first report names it
 
         var model = Regex.Match(command, "--model[= ]+([A-Za-z0-9.-]+)");
         return DefaultEffort(model.Success ? model.Groups[1].Value : null);
@@ -8294,6 +8395,10 @@ internal partial class AppShell : UserControl, IDockOwner
     private static string? StartingModel(string command)
     {
         var pinned = Regex.Match(command, "--model[= ]+\"?([^\\s\"]+)");
+        if (AntigravitySessions.Enabled)
+            return pinned.Success
+                ? AntigravityStatus.Models.FirstOrDefault(m => m.Id == pinned.Groups[1].Value).Name ?? pinned.Groups[1].Value
+                : null;
         string? alias = pinned.Success ? pinned.Groups[1].Value : DefaultModel();
         if (string.IsNullOrWhiteSpace(alias)) return null;
 
@@ -9346,6 +9451,8 @@ internal partial class AppShell : UserControl, IDockOwner
                 ? _children[_activeChildIndex].Effort
                 : null)
             ?? _settings.LastEffort;
+        // agy remembers its own effort, and some of its model ids already carry one
+        if (AntigravitySessions.Enabled) effortLevel = null;
         var pinned = PinEffort(command, effortLevel);
         if (remote != null && pinned.Length > command.Length)
             remote = remote with { Args = remote.Args.Concat(new[] { "--effort", effortLevel! }).ToList() };
@@ -9452,11 +9559,19 @@ internal partial class AppShell : UserControl, IDockOwner
             SessionId = sessionId,
             Effort = StartingEffort(command),
             StartingModel = StartingModel(command),
+            StatusToken = AntigravitySessions.Enabled ? AntigravityStatus.TokenFrom(command) : null,
             WorktreePath = worktree?.Path,
             WorktreeBranch = worktree?.Branch,
             WorktreeOrigin = worktree?.RepoRoot,
             Target = remote?.Target,
         };
+
+        if (entry.StatusToken != null)
+        {
+            terminal.ReportedStatus = () => AntigravityStatus.Read(entry.StatusToken) is { } reported
+                && terminal.IsProcessRunning ? AntigravityActivityText(reported) : null;
+            terminal.IsDialogOpen = () => AntigravityStatus.Read(entry.StatusToken)?.NeedsTerminal == true;
+        }
 
         // Set FirstUserInput on terminal if provided (e.g. from resumed session)
         if (!string.IsNullOrEmpty(firstInput))
@@ -9682,6 +9797,9 @@ internal partial class AppShell : UserControl, IDockOwner
         var folder = entry.ProjectFolder;
         if (string.IsNullOrEmpty(folder) || !_cli.Features.SessionList) return;
 
+        // agy names its conversation in the status report; only a window without one has to search
+        if (AntigravitySessions.Enabled && (entry.Target != null || entry.StatusToken != null)) return;
+
         // The pid ledger is inside the distro, where these pids mean nothing, so a WSL window
         // goes by the newest transcript in its folder - for as long as it runs, because the
         // CLI does not write one until the first turn.
@@ -9719,7 +9837,7 @@ internal partial class AppShell : UserControl, IDockOwner
             var taken = TakenSessionIds(entry);
             bool needId = string.IsNullOrEmpty(entry.SessionId);
             var (pid, found) = await Task.Run(() => LedgerSessionId(shell, folder, taken)
-                ?? (0, needId && early ? SessionService.FindSessionIdCreatedAfter(folder, launchedAt, taken) : null));
+                ?? (0, needId && (early || AntigravitySessions.Enabled) ? SessionService.FindSessionIdCreatedAfter(folder, launchedAt, taken) : null));
 
             if (!_children.Contains(entry)) return;
             entry.CliPid = pid;
@@ -10136,7 +10254,8 @@ internal partial class AppShell : UserControl, IDockOwner
         var taken = RunningSessionService.LiveSessionIds(folderPath);
 
         // Nothing running, nothing to dodge: -c goes exactly where the CLI would take it.
-        if (taken.Count == 0)
+        // agy keeps no ledger of running sessions, so there the windows open here have to do.
+        if (taken.Count == 0 && !(AntigravitySessions.Enabled && _children.Any(c => !string.IsNullOrEmpty(c.SessionId))))
             return (_cli.BuildContinueCommand(ActiveLaunchProfile()), sessions.FirstOrDefault());
 
         // Otherwise the session is picked here rather than by -c, which walks past the ones

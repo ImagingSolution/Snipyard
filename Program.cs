@@ -19,6 +19,13 @@ class Program
             return;
         }
 
+        // The same for Antigravity CLI, which names the window it speaks for
+        if (args.Length > 1 && args[0] == Services.AntigravityStatus.Flag)
+        {
+            Environment.Exit(Services.AntigravityStatus.Run(args[1]));
+            return;
+        }
+
         if (OperatingSystem.IsMacOS()) ImportLoginShellPath();
 
         RunApp(args);

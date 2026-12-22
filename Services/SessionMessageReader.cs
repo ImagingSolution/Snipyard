@@ -61,6 +61,11 @@ public static class SessionMessageReader
     {
         var messages = new List<ConversationMessage>();
         if (!File.Exists(jsonlPath)) return messages;
+        if (AntigravitySessions.Owns(jsonlPath))
+        {
+            try { return ConsolidateMessages(AntigravitySessions.ReadMessages(jsonlPath)); }
+            catch (IOException) { return messages; }
+        }
         var pendingAsks = new HashSet<string>();
 
         try
@@ -396,6 +401,7 @@ public static class SessionMessageReader
     public static string? FindSessionFile(string projectFolder, string sessionId)
     {
         if (string.IsNullOrEmpty(projectFolder) || string.IsNullOrEmpty(sessionId)) return null;
+        if (AntigravitySessions.Enabled) return AntigravitySessions.FindTranscript(sessionId);
 
         try
         {
@@ -425,11 +431,11 @@ public static class SessionMessageReader
     }
 
     /// <summary>Largest tool input kept for the detail view; a Write of a big file is cut here.</summary>
-    private const int MaxToolInputChars = 32_000;
+    internal const int MaxToolInputChars = 32_000;
     /// <summary>Largest tool result kept for the detail view.</summary>
-    private const int MaxToolResultChars = 16_000;
+    internal const int MaxToolResultChars = 16_000;
 
-    private static string Cap(string s, int max) => s.Length <= max ? s : s[..max] + "\n…";
+    internal static string Cap(string s, int max) => s.Length <= max ? s : s[..max] + "\n…";
 
     /// <summary>
     /// Fills in the result of every tool call a user line answers. The CLI logs each result as a
@@ -669,6 +675,7 @@ public static class SessionMessageReader
     /// </summary>
     public static SessionMeta ReadSessionMeta(string jsonlPath)
     {
+        if (AntigravitySessions.Owns(jsonlPath)) return AntigravitySessions.ReadMeta(jsonlPath);
         string? customTitle = null, aiTitle = null, summary = null, cwd = null;
         try
         {

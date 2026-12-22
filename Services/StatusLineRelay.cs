@@ -40,7 +40,7 @@ public static class StatusLineRelay
         AllowTrailingCommas = true,
     };
 
-    private static readonly Regex SettingsArgRegex = new(
+    internal static readonly Regex SettingsArgRegex = new(
         @"--settings\s+(?:""(?<path>[^""]*)""|(?<path>\S+))", RegexOptions.Compiled);
 
     // ── Launch side ──
@@ -339,18 +339,24 @@ public static class StatusLineRelay
     /// <summary>
     /// Runs the user's status line the way Claude Code would have - Git Bash when it is there,
     /// PowerShell otherwise - on the same stdin, and passes its output through untouched.
+    /// <paramref name="viaCmd"/> runs it with "cmd /c" instead, which is what Antigravity CLI does.
     /// </summary>
-    private static void RunChained(string command, byte[] input)
+    internal static void RunChained(string command, byte[] input, bool viaCmd = false)
     {
-        var bash = FindGitBash();
-        var psi = new ProcessStartInfo(bash ?? ShellHost.ResolvePowerShell() ?? "powershell.exe")
+        var bash = viaCmd ? null : FindGitBash();
+        var psi = new ProcessStartInfo(viaCmd ? "cmd.exe" : bash ?? ShellHost.ResolvePowerShell() ?? "powershell.exe")
         {
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
         };
-        if (bash != null)
+        if (viaCmd)
+        {
+            // Verbatim: ArgumentList would escape the command's own quotes in a way cmd does not undo
+            psi.Arguments = $"/s /c \"{command}\"";
+        }
+        else if (bash != null)
         {
             psi.ArgumentList.Add("-c");
         }
@@ -359,7 +365,7 @@ public static class StatusLineRelay
             psi.ArgumentList.Add("-NoProfile");
             psi.ArgumentList.Add("-Command");
         }
-        psi.ArgumentList.Add(command);
+        if (!viaCmd) psi.ArgumentList.Add(command);
 
         try
         {

@@ -181,6 +181,19 @@ public partial class TerminalControl : Control, IDisposable
     private DispatcherTimer? _permissionCheckTimer;
     private Border? _permissionOverlay;
     public bool IsDocumentView => _isDocumentView;
+
+    /// <summary>Who the chat box says it is replying to.</summary>
+    public string AssistantName { get; set; } = "Claude";
+
+    /// <summary>
+    /// Set for a CLI that reports its own state: the status text of a turn in flight, or null
+    /// when idle. The Claude Code screen patterns - spinner, prompt suggestion - are then not used.
+    /// </summary>
+    public Func<string?>? ReportedStatus { get; set; }
+
+    /// <summary>Set alongside it: whether the CLI has a dialog up that an Enter would accept.</summary>
+    public Func<bool>? IsDialogOpen { get; set; }
+
     public event Action<bool>? DocumentViewChanged;
 
     public string TabTitle { get; private set; } = "Console";
@@ -3058,19 +3071,23 @@ public partial class TerminalControl : Control, IDisposable
         for (int attempt = 0; attempt < 12; attempt++)
         {
             await Task.Delay(attempt == 0 ? 400 : 300);
-            if (!IsAskSelectorOnScreen() && !GetScreenText(0).Contains("Submit answers", StringComparison.Ordinal))
-                return;
+            if (!IsAskSelectorOnScreen()) return;
 
-            var lines = GetScreenText(0).Split('\n');
-            var submitLine = lines.FirstOrDefault(l => l.Contains("Submit answers", StringComparison.Ordinal));
-            if (submitLine == null)
+            var review = AskReviewRegex.Matches(GetScreenText(0)).LastOrDefault();
+            if (review == null)
                 _pty?.WriteInput(right);          // still on a question: move on to the review page
-            else if (System.Text.RegularExpressions.Regex.IsMatch(submitLine, @"^[\s│|]*[❯>]"))
+            else if (review.Groups["caret"].Success)
                 _pty?.WriteInput("\r");
             else
                 _pty?.WriteInput(up);             // caret sits on Cancel below it
         }
     }
+
+    // The review page's two rows. Its heading ("Review your answers") is gone from later CLI
+    // versions (2.1.355), so the rows are all there is to go by.
+    private static readonly System.Text.RegularExpressions.Regex AskReviewRegex = new(
+        @"^[ \t│|]*(?<caret>[❯>])?[ \t]*1[.)][ \t]+Submit answers[\s│|]*[❯>]?[ \t]*2[.)][ \t]+Cancel",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.Multiline);
 
     /// <summary>
     /// The AskUserQuestion selector is up: every page of it lists a "Type something" (or "Chat about this") row and
@@ -3082,9 +3099,7 @@ public partial class TerminalControl : Control, IDisposable
         // this" under the options instead
         var screen = GetScreenText(0);
         // The closing review page has neither row nor the Esc hint
-        if (screen.Contains("Review your answers", StringComparison.Ordinal)
-            && screen.Contains("Submit answers", StringComparison.Ordinal))
-            return true;
+        if (AskReviewRegex.IsMatch(screen)) return true;
         return (screen.Contains("Type something", StringComparison.Ordinal)
                 || screen.Contains("Chat about this", StringComparison.Ordinal))
             && screen.Contains("Esc to cancel", StringComparison.OrdinalIgnoreCase);
@@ -4230,9 +4245,11 @@ public partial class TerminalControl : Control, IDisposable
             _suggestionTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
             _suggestionTimer.Tick += (_, _) =>
             {
-                var status = Services.TerminalInsight.WorkingStatus(GetScreenText(0));
+                var status = ReportedStatus != null ? ReportedStatus()
+                    : Services.TerminalInsight.WorkingStatus(GetScreenText(0));
                 _docViewPanel?.SetWorking(status != null, status);
                 FlushSendQueueWhenIdle();
+                if (ReportedStatus != null) return;
                 var s = ReadPromptSuggestion();
                 var pending = s == null ? ReadPendingCliInput() : null;
                 if (s == _promptSuggestion && pending == _cliPendingInput) return;
@@ -4442,7 +4459,7 @@ public partial class TerminalControl : Control, IDisposable
             ? string.Format(Services.Loc.Get("ChatSuggestionPlaceholder"), s)
             : _cliPendingInput is { } p
                 ? string.Format(Services.Loc.Get("ChatPendingInputPlaceholder"), p)
-                : Services.Loc.Get("ChatInputPlaceholder");
+                : string.Format(Services.Loc.Get("ChatInputPlaceholder"), AssistantName);
     }
 
     /// <summary>
@@ -4497,6 +4514,7 @@ public partial class TerminalControl : Control, IDisposable
     /// </summary>
     private string? ReadPromptSuggestion()
     {
+        if (ReportedStatus != null) return null;
         int bottom = _buffer.Rows - 1;
         for (int r = bottom; r >= 0 && bottom - r < 24; r--)
         {
@@ -7518,8 +7536,9 @@ public partial class TerminalControl : Control, IDisposable
     {
         if (_pty == null || !_pty.IsRunning) return true;
 
-        // CLIs without a quit command are torn down by disposing the pseudo console
-        if (string.IsNullOrEmpty(ExitCommand)) return false;
+        // CLIs without a quit command are torn down by disposing the pseudo console. So is one with
+        // a dialog up: the Enter that ends the command would answer it, and yes is the default.
+        if (string.IsNullOrEmpty(ExitCommand) || IsDialogOpen?.Invoke() == true) return false;
 
         _pty.WriteInput(ExitCommand);
         return await Task.Run(() => _pty.WaitForExitTimeout(timeoutMs));
