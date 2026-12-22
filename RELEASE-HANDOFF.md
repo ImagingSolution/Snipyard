@@ -6,8 +6,7 @@ The Windows half of v1.0.490 is done:
 - GitHub Release `v1.0.490` exists as a **draft** with `Snipyard.exe` attached
   (FileVersion 1.0.490). Release notes are already written.
 
-v1.0.490 replaces v1.0.489, which was never published. Leave the v1.0.489 draft
-unpublished; everything in it is in this release.
+v1.0.490 replaces v1.0.489, which was never published and whose draft is deleted.
 
 Windows and macOS go public together: nothing is visible to users until the
 `--draft=false` step below.
