@@ -5858,8 +5858,24 @@ internal partial class AppShell : UserControl, IDockOwner
 
     private void OnModeBadgePressed(object? sender, PointerPressedEventArgs e)
     {
-        SendModeSwitch();
         e.Handled = true;
+        if (_cli.ActiveId != "claude") { SendModeSwitch(); return; }
+
+        // Claude Code 2.1.355 dropped plan from the Shift+Tab cycle ("/plan to plan first"),
+        // so plan gets its own entry: it types "/plan " and leaves the task for the user to write.
+        var cycle = new MenuItem { Header = Loc.Get("PaletteSwitchMode", "Switch Mode (Shift+Tab)") };
+        cycle.Click += (_, _) => SendModeSwitch();
+        var plan = new MenuItem { Header = Loc.Get("ModePlanCommand", "Plan (/plan)") };
+        plan.Click += (_, _) =>
+        {
+            if (_activeChildIndex < 0 || _activeChildIndex >= _children.Count) return;
+            _children[_activeChildIndex].Terminal.SendText("/plan ");
+            _children[_activeChildIndex].Terminal.FocusTerminal();
+        };
+        var flyout = new MenuFlyout { Placement = PlacementMode.Top };
+        flyout.Items.Add(cycle);
+        flyout.Items.Add(plan);
+        flyout.ShowAt(StatusModeBadge);
     }
 
     private void OnContextMeterPressed(object? sender, PointerPressedEventArgs e)

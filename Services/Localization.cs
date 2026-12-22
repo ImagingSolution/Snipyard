@@ -502,7 +502,7 @@ public static class Loc
         ["ColdSendHandoff"] = new() { ["English"] = "Start fresh from brief", ["日本語"] = "引き継ぎから新規" },
         ["RateLimitStatusLine"] = new() { ["English"] = "Get rate limits from Claude Code (adds a status line)", ["日本語"] = "Claude Code からレート制限を取得する（status line を追加）" },
         ["RateLimitStatusLineTooltip"] = new() { ["English"] = "Claude sessions started from Snipyard get a status line that passes the plan's 5-hour and 7-day usage to the status bar (Pro/Max, after the first reply). A status line of your own keeps showing. While this is on, Claude Code hides its footer key hints such as \"? for shortcuts\". Applies to sessions started afterwards.", ["日本語"] = "Snipyard から起動した Claude セッションに status line を追加し、プランの5時間枠・7日枠の使用状況をステータスバーへ渡します（Pro/Max、最初の応答以降）。ご自身で設定した status line はそのまま表示されます。オンの間、Claude Code はフッターのキー操作ヒント（「? for shortcuts」など）を表示しません。以降に起動したセッションに適用されます。" },
-        ["ModeBadgeTooltip"] = new() { ["English"] = "Current mode - click to cycle (Shift+Tab)", ["日本語"] = "現在のモード - クリックで切替 (Shift+Tab)" },
+        ["ModeBadgeTooltip"] = new() { ["English"] = "Current mode - click to switch", ["日本語"] = "現在のモード - クリックで切替" },
         ["ActivityThinking"] = new() { ["English"] = "Thinking…", ["日本語"] = "考えています…" },
         ["ActivityReading"] = new() { ["English"] = "Reading files…", ["日本語"] = "ファイルを読んでいます…" },
         ["ActivityWriting"] = new() { ["English"] = "Writing a file…", ["日本語"] = "ファイルを書いています…" },
@@ -930,7 +930,8 @@ public static class Loc
         ["PaletteToggleSettings"] = new() { ["English"] = "Toggle Settings", ["日本語"] = "設定を開閉" },
         ["PaletteToggleWindows"] = new() { ["English"] = "Toggle Windows Panel", ["日本語"] = "ウィンドウ一覧を開閉" },
         ["PaletteUsageChart"] = new() { ["English"] = "Usage Chart", ["日本語"] = "使用量チャート" },
-        ["PaletteSwitchMode"] = new() { ["English"] = "Switch Mode (Shift+Tab)", ["日本語"] = "モード切替 (Shift+Tab)" },
+        ["ModePlanCommand"] = new() { ["English"] = "Plan (/plan)", ["日本語"] = "プラン (/plan)" },
+        ["PaletteSwitchMode"] =new() { ["English"] = "Switch Mode (Shift+Tab)", ["日本語"] = "モード切替 (Shift+Tab)" },
         ["StopTaskTooltip"] = new() { ["English"] = "Stop what the AI is doing (Esc)", ["日本語"] = "AI の実行を中断（Esc）" },
 
         // -- Git write operations --
