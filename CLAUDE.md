@@ -20,9 +20,6 @@ No test framework is configured. Verify changes by building successfully (`dotne
 
 ## Release Process
 
-**Release handoff**: v1.0.493 is waiting for its macOS half. On a Mac, follow
-`RELEASE-HANDOFF.md`, then delete that file and this note.
-
 Whenever a GitHub Release is made (tag `vX.Y.Z`), it MUST carry the published
 single-file `Snipyard.exe` as an asset, plus the macOS bundles
 `Snipyard-macos-arm64.tar.gz` and `Snipyard-macos-x64.tar.gz` (the macOS
