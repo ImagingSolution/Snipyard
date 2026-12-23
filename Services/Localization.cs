@@ -933,6 +933,7 @@ public static class Loc
         ["PaletteToggleWindows"] = new() { ["English"] = "Toggle Windows Panel", ["日本語"] = "ウィンドウ一覧を開閉" },
         ["PaletteUsageChart"] = new() { ["English"] = "Usage Chart", ["日本語"] = "使用量チャート" },
         ["ModePlanCommand"] = new() { ["English"] = "Plan (/plan)", ["日本語"] = "プラン (/plan)" },
+        ["ModePlanTooltip"] = new() { ["English"] = "Right-click for Plan (/plan)", ["日本語"] = "右クリックでプラン (/plan)" },
         ["PaletteSwitchMode"] =new() { ["English"] = "Switch Mode (Shift+Tab)", ["日本語"] = "モード切替 (Shift+Tab)" },
         ["StopTaskTooltip"] = new() { ["English"] = "Stop what the AI is doing (Esc)", ["日本語"] = "AI の実行を中断（Esc）" },
 

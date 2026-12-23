@@ -157,7 +157,7 @@ Grok CLI has not been tried in a real conversation at all: its support is writte
 
 ### Knowing what the AI is doing
 
-- **Mode Badge** - Shows the session's mode (manual / auto-accept / plan / bypass) in the status bar, painted the colour the CLI paints it. Click to cycle. If a CLI update renames the modes, it falls back to "Switch Mode" and still sends Shift+Tab
+- **Mode Badge** - Shows the session's mode (manual / auto-accept / plan / bypass) in the status bar, painted the colour the CLI paints it. Click to cycle; in Claude Code, right-click for Plan (`/plan`). If a CLI update renames the modes, it falls back to "Switch Mode" and still sends Shift+Tab
 - **Model & Effort** - The active model and reasoning effort are shown in the status bar and switchable from it, and a model or effort switch made inside the CLI is followed (effort is read off the transcript once a reply carries it). The model list learns the newest version of each model line from recent transcripts, so it does not go stale when a new model ships
 - **Activity Indicator** - Says what the AI is doing while it is quiet - reading a file, running a command, searching - with elapsed time, plus a sweep bar under the input row while a turn is in flight
 - **Context Meter** - Reads the context left out of the CLI's own output and shows it as a meter, with one-click `/compact` when it runs low
@@ -588,7 +588,7 @@ Grok CLI は実際の会話では一切確認しておらず、CLI 付属の資�
 
 ### AI の状態を知る
 
-- **モードバッジ** - セッションのモード（手動 / 自動承認 / プラン / 権限スキップ）を、CLI が使う色そのままでステータスバーに表示。クリックで切替。CLI の仕様変更でモード名を読めなくなった場合は「Switch Mode」表示に戻り、Shift+Tab の送信は継続
+- **モードバッジ** - セッションのモード（手動 / 自動承認 / プラン / 権限スキップ）を、CLI が使う色そのままでステータスバーに表示。クリックで切替、Claude Code では右クリックでプラン（`/plan`）を表示。CLI の仕様変更でモード名を読めなくなった場合は「Switch Mode」表示に戻り、Shift+Tab の送信は継続
 - **モデルと effort** - 使用中のモデルと推論 effort をステータスバーに表示し、そこから切替可能。CLI 内部で行われたモデルや effort の切替にも追従（effort は応答の記録から読み取る）。モデル一覧は直近の記録から各系統の最新バージョンを学習するため、新しいモデルが出ても古いままにならない
 - **実行中インジケータ** - AI が黙っている間に何をしているか（ファイル読み込み・コマンド実行・検索）を経過時間付きで表示。ターン実行中は入力行の下にスイープバーを表示
 - **コンテキスト残量メーター** - CLI の出力から残量を読み取ってメーター表示。少なくなったらワンクリックで `/compact`

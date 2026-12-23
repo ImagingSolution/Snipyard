@@ -5583,9 +5583,10 @@ internal partial class AppShell : UserControl, IDockOwner
                 (byte)(255 - (255 - color.R) * 0.14),
                 (byte)(255 - (255 - color.G) * 0.14),
                 (byte)(255 - (255 - color.B) * 0.14)));
-        ToolTip.SetTip(StatusModeBadge, known
+        ToolTip.SetTip(StatusModeBadge, (known
             ? TerminalInsight.ModeLabel(mode!.Value) + Environment.NewLine + Loc.Get("ModeBadgeTooltip")
-            : Loc.Get("ModeSwitchTooltip", "Switch mode (Shift+Tab)"));
+            : Loc.Get("ModeSwitchTooltip", "Switch mode (Shift+Tab)"))
+            + (_cli.ActiveId == "claude" ? Environment.NewLine + Loc.Get("ModePlanTooltip") : ""));
     }
 
     /// <summary>
@@ -5948,12 +5949,14 @@ internal partial class AppShell : UserControl, IDockOwner
     private void OnModeBadgePressed(object? sender, PointerPressedEventArgs e)
     {
         e.Handled = true;
-        if (_cli.ActiveId != "claude") { SendModeSwitch(); return; }
+        if (_cli.ActiveId != "claude" || !e.GetCurrentPoint(StatusModeBadge).Properties.IsRightButtonPressed)
+        {
+            SendModeSwitch();
+            return;
+        }
 
         // Claude Code 2.1.355 dropped plan from the Shift+Tab cycle ("/plan to plan first"),
-        // so plan gets its own entry: it types "/plan " and leaves the task for the user to write.
-        var cycle = new MenuItem { Header = Loc.Get("PaletteSwitchMode", "Switch Mode (Shift+Tab)") };
-        cycle.Click += (_, _) => SendModeSwitch();
+        // so right-click offers it: it types "/plan " and leaves the task for the user to write.
         var plan = new MenuItem { Header = Loc.Get("ModePlanCommand", "Plan (/plan)") };
         plan.Click += (_, _) =>
         {
@@ -5962,7 +5965,6 @@ internal partial class AppShell : UserControl, IDockOwner
             _children[_activeChildIndex].Terminal.FocusTerminal();
         };
         var flyout = new MenuFlyout { Placement = PlacementMode.Top };
-        flyout.Items.Add(cycle);
         flyout.Items.Add(plan);
         flyout.ShowAt(StatusModeBadge);
     }
